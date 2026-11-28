@@ -11,6 +11,7 @@ pub struct CameraSdk {
     set_mask: Option<Method>,
     get_all_cameras: Option<Method>,
     get_orthographic: Option<Method>,
+    get_fov: Option<Method>,
     pub set_fov_ptr: *mut c_void,
     world_to_screen: Method,
 }
@@ -24,6 +25,7 @@ impl CameraSdk {
         let get_main = api.method_from_name(camera_cls, "get_main", 0)?;
         let get_all_cameras = api.method_from_name(camera_cls, "get_allCameras", 0);
         let get_orthographic = api.method_from_name(camera_cls, "get_orthographic", 0);
+        let get_fov = api.method_from_name(camera_cls, "get_fieldOfView", 0);
         let set_fov = api.method_from_name(camera_cls, "set_fieldOfView", 1)?;
         let set_fov_ptr = api.method_pointer(set_fov)?;
         let world_to_screen = api.method_from_name(camera_cls, "WorldToScreenPoint", 1)?;
@@ -37,9 +39,20 @@ impl CameraSdk {
             set_mask: api.method_from_name(camera_cls, "set_cullingMask", 1),
             get_all_cameras,
             get_orthographic,
+            get_fov,
             set_fov_ptr,
             world_to_screen,
         })
+    }
+
+    pub fn field_of_view(&self, api: &Il2CppApi, camera: Object) -> f32 {
+        let Some(method) = self.get_fov else {
+            return 60.0;
+        };
+        let res = unsafe { api.invoke(method, camera, &mut []) };
+        unsafe { api.unbox::<f32>(res) }
+            .filter(|v| v.is_finite() && *v > 5.0 && *v < 175.0)
+            .unwrap_or(60.0)
     }
 
     pub fn mask(&self, api: &Il2CppApi, camera: Object) -> Option<i32> {

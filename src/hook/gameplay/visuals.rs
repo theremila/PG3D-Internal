@@ -40,7 +40,7 @@ pub(super) unsafe extern "C" fn detour_skin_late(this: Object, method_info: *con
             h.local_player.store(player as usize, Ordering::Relaxed);
             h.local_player_frame.store(frame, Ordering::Relaxed);
         }
-        let cfg = config::global().read().visuals.clone();
+        let cfg = config::global().read().visuals;
         let angles = *h.aa_angles.read();
         h.third_person_state
             .lock()
@@ -51,6 +51,7 @@ pub(super) unsafe extern "C" fn detour_skin_late(this: Object, method_info: *con
 pub(super) unsafe extern "C" fn detour_pre_cull(camera: Object, method_info: *const c_void) {
     let _guard = CallGuard::enter();
     let Some(h) = HOOKS.get() else { return };
+    h.input.sync_on_main_thread(h.runtime.api());
     if let Some(original) = h.pre_cull_orig {
         unsafe { original(camera, method_info) };
     }
@@ -65,7 +66,7 @@ pub(super) unsafe extern "C" fn detour_pre_cull(camera: Object, method_info: *co
         if player.is_null() {
             return;
         }
-        let cfg = config::global().read().visuals.clone();
+        let cfg = config::global().read().visuals;
         let angles = *h.aa_angles.read();
         h.third_person_state
             .lock()
@@ -96,8 +97,7 @@ pub(super) unsafe extern "C" fn detour_animation_late(this: Object, method_info:
         if player.is_null() || !sdk.player.is_player_animation(this, player) {
             return;
         }
-        h.animation_updates.fetch_add(1, Ordering::Relaxed);
-        let cfg = config::global().read().visuals.clone();
+        let cfg = config::global().read().visuals;
         let angles = *h.aa_angles.read();
         h.third_person_state
             .lock()

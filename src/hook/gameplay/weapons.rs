@@ -15,12 +15,16 @@ pub(super) unsafe extern "C" fn detour_weapon_update(this: Object, method_info: 
             h.registry.lock().observe_weapon(rocket_num, is_bazooka);
         }
 
-        let cfg = config::global().read().clone();
-        if cfg.weapon.any_active() {
-            sdk.weapon.apply_mods(this, &cfg.weapon);
+        let (weapon_cfg, player_cfg, menu_open) = {
+            let cfg = config::global().read();
+            (cfg.weapon, cfg.player, cfg.menu_open)
+        };
+        if weapon_cfg.any_active() || player_cfg.any_weapon_attr_active() {
+            sdk.weapon.apply_mods(this, &weapon_cfg, &player_cfg);
         }
-        if cfg.visuals.auto_strafe
-            && cfg.weapon.double_jump
+        if !menu_open
+            && player_cfg.air_strafe
+            && player_cfg.double_jump
             && this as usize == h.local_weapon.load(Ordering::Relaxed)
             && let Some(api) = h.runtime.api()
             && let Some(frame) = sdk.unity.frame_count(api)
@@ -52,8 +56,8 @@ pub(super) unsafe extern "C" fn detour_rocket_update(this: Object, method_info: 
     };
 
     if INSTALLED.load(Ordering::Acquire)
-        && let Some(sdk) = h.runtime.sdk()
-        && let Some((speed, gravity)) = sdk.weapon.rocket_ballistics(this)
+        && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk())
+        && let Some((speed, gravity)) = sdk.weapon.rocket_launch_ballistics(api, &sdk.unity, this)
         && let Some(num) = sdk.weapon.rocket_weapon_num(this)
     {
         h.registry
@@ -62,6 +66,30 @@ pub(super) unsafe extern "C" fn detour_rocket_update(this: Object, method_info: 
     }
 
     if let Some(orig) = h.rocket_update_orig {
+        unsafe { orig(this, method_info) };
+    }
+}
+
+pub(super) unsafe extern "C" fn detour_rocket_fixed_update(
+    this: Object,
+    method_info: *const c_void,
+) {
+    let _guard = CallGuard::enter();
+    let Some(h) = HOOKS.get() else {
+        return;
+    };
+
+    if INSTALLED.load(Ordering::Acquire)
+        && let Some(sdk) = h.runtime.sdk()
+        && sdk.weapon.rocket_has_pending_launch(this)
+    {
+        let local = h.local_player.load(Ordering::Relaxed) as Object;
+        if !local.is_null() && sdk.weapon.rocket_is_owned_by(this, local) {
+            aim_rocket_at_silent_target(h, this);
+        }
+    }
+
+    if let Some(orig) = h.rocket_fixed_update_orig {
         unsafe { orig(this, method_info) };
     }
 }

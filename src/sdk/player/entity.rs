@@ -24,13 +24,25 @@ impl PlayerSdk {
         if ptr == 0 { None } else { Some(ptr as Object) }
     }
 
+    /// Returns the true geometric center of the player's head hitbox (`headCollider.bounds.center`),
+    /// falling back to `PlayerHeadTransform.position + 0.22m` (above the neck pivot).
     pub fn head_position(&self, api: &Il2CppApi, unity: &UnitySdk, player: Object) -> Option<Vec3> {
+        if let Some(off) = self.head_collider_off {
+            let collider = unsafe { memory::read::<usize>(player as usize + off) };
+            if collider != 0
+                && let Some(center) = unity.collider_bounds_center(api, collider as Object)
+            {
+                return Some(center);
+            }
+        }
         let off = self.head_transform_off?;
         let tr = unsafe { memory::read::<usize>(player as usize + off) };
         if tr == 0 {
             return None;
         }
-        unity.transform_position(api, tr as Object)
+        unity
+            .transform_position(api, tr as Object)
+            .map(|p| p.add_y(0.22))
     }
 
     /// Reads `player.mySkinName.isMine` directly from memory (zero IL2CPP calls).
@@ -59,6 +71,83 @@ impl PlayerSdk {
         unsafe { api.unbox::<bool>(res) }.unwrap_or(false)
     }
 
+    /// Returns `true` when the player currently has spawn immortality, temporary invulnerability,
+    /// Damage absorption is handled as a damage multiplier, not invulnerability.
+    pub fn is_immune(&self, api: &Il2CppApi, player: Object) -> bool {
+        if player.is_null() {
+            return false;
+        }
+        if let Some(method) = self.is_immortal_method {
+            let res = unsafe { api.invoke(method, player, &mut []) };
+            if unsafe { api.unbox::<bool>(res) } == Some(true) {
+                return true;
+            }
+        }
+        if let Some(off) = self.temp_invuln_off
+            && unsafe { memory::read::<u8>(player as usize + off) != 0 }
+        {
+            return true;
+        }
+        false
+    }
+
+    /// Calls the game's read-only absorption calculation with unit damage. Its
+    /// companion boolean only detects an equipped module, not invulnerability.
+    pub fn absorption_scale(
+        &self,
+        api: &Il2CppApi,
+        player: Object,
+        ignore_barrier: bool,
+    ) -> Option<f32> {
+        let damageable = self.damageable(player)?;
+        let mut unit_damage = 1.0_f32;
+        let mut cause = 0_i32; // ordinary bullet, not reflector damage
+        let mut ignore = ignore_barrier;
+        let value = unsafe {
+            api.invoke(
+                self.damageable_absorption_scale?,
+                damageable,
+                &mut [
+                    (&mut unit_damage as *mut f32).cast(),
+                    (&mut cause as *mut i32).cast(),
+                    (&mut ignore as *mut bool).cast(),
+                ],
+            )
+        };
+        unsafe { api.unbox::<f32>(value) }
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(0.0, 1.0))
+    }
+
+    /// Reads the `List<Rocket>` queued on `Player_move_c` to receive launch impulse in `FixedUpdate`.
+    pub fn pending_rockets(&self, api: &Il2CppApi, player: Object) -> Vec<Object> {
+        let Some(off) = self.pending_rockets_off else {
+            return Vec::new();
+        };
+        if player.is_null() {
+            return Vec::new();
+        }
+        let list = unsafe { memory::read::<usize>(player as usize + off) };
+        if list == 0 {
+            return Vec::new();
+        }
+        // Standard IL2CPP `System.Collections.Generic.List<T>`: `_items` at +0x10, `_size` at +0x18.
+        let items = unsafe { memory::read::<usize>(list + 0x10) } as Object;
+        let size = unsafe { memory::read::<i32>(list + 0x18) };
+        if items.is_null() || size <= 0 {
+            return Vec::new();
+        }
+        let len = (size as usize).min(api.array_len(items)).min(16);
+        let mut rockets = Vec::with_capacity(len);
+        for i in 0..len {
+            let rocket = unsafe { api.array_get_obj(items, i) };
+            if !rocket.is_null() {
+                rockets.push(rocket);
+            }
+        }
+        rockets
+    }
+
     /// Uses `PlayerDamageable::IsEnemyTo(local_player)`. Defaults to `true` if unavailable.
     pub fn is_enemy_to(&self, api: &Il2CppApi, player: Object, local_player: Object) -> bool {
         if local_player.is_null() {
@@ -73,8 +162,45 @@ impl PlayerSdk {
         unsafe { api.unbox::<bool>(res) }.unwrap_or(true)
     }
 
-    /// Returns `(current_health, max_health)`.
-    pub fn health(&self, api: &Il2CppApi, player: Object) -> (f32, f32) {
+    /// Returns `(current_effective_hp, max_effective_hp, exact)` reading real `currentHealth`/`currentArmor`
+    /// from `HealthBarByMeshRendererPlayerBody` (or mech health bar when in mech).
+    pub fn health(&self, api: &Il2CppApi, player: Object) -> (f32, f32, bool) {
+        let in_mech = self
+            .is_mech_off
+            .is_some_and(|off| unsafe { memory::read::<u8>(player as usize + off) != 0 });
+        let primary_bar = if in_mech {
+            self.mech_health_bar_off.or(self.health_bar_off)
+        } else {
+            self.health_bar_off
+        };
+
+        if let Some(hb_off) = primary_bar {
+            let hb = unsafe { memory::read::<usize>(player as usize + hb_off) };
+            if hb != 0 {
+                let max_hp = unsafe { memory::read::<f32>(hb + self.hb_max_health_off) };
+                let max_armor = unsafe { memory::read::<f32>(hb + self.hb_max_armor_off) };
+                let cur_hp = unsafe { memory::read::<f32>(hb + self.hb_cur_health_off) };
+                let cur_armor = unsafe { memory::read::<f32>(hb + self.hb_cur_armor_off) };
+
+                if max_hp.is_finite() && max_hp > 0.0 && cur_hp.is_finite() {
+                    let max_a = if max_armor.is_finite() && max_armor > 0.0 {
+                        max_armor
+                    } else {
+                        0.0
+                    };
+                    let cur_a = if cur_armor.is_finite() && cur_armor > 0.0 {
+                        cur_armor.min(max_a)
+                    } else {
+                        0.0
+                    };
+                    let total_max = max_hp + max_a;
+                    let total_cur = (cur_hp.clamp(0.0, max_hp) + cur_a).clamp(0.0, total_max);
+                    let exact = max_armor.is_finite() && max_armor >= 0.0 && cur_armor.is_finite();
+                    return (total_cur, total_max, exact);
+                }
+            }
+        }
+
         let max_hp = self
             .damageable(player)
             .and_then(|dmg| {
@@ -85,22 +211,7 @@ impl PlayerSdk {
             .filter(|v| v.is_finite() && *v > 0.0)
             .unwrap_or(100.0);
 
-        if let Some(hb_off) = self.health_bar_off {
-            let hb = unsafe { memory::read::<usize>(player as usize + hb_off) };
-            if hb != 0 {
-                let cur = unsafe { memory::read::<f32>(hb + 0x48) };
-                if cur.is_finite() && cur > 0.0 {
-                    if cur <= 1.0 {
-                        return (cur * max_hp, max_hp);
-                    }
-                    if cur <= max_hp * 2.0 {
-                        return (cur.min(max_hp), max_hp);
-                    }
-                }
-            }
-        }
-
-        (max_hp, max_hp)
+        (max_hp, max_hp, false)
     }
 
     pub fn name(&self, api: &Il2CppApi, unity: &UnitySdk, player: Object) -> Option<String> {

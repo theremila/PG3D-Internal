@@ -1,13 +1,13 @@
 use super::WeaponVisualSdk;
-use crate::il2cpp::{Il2CppApi, Method, Object};
+use crate::il2cpp::{GcHandle, Il2CppApi, Method, Object};
 use std::{collections::BTreeMap, ptr};
 
 /// GC handles for one equipped weapon. Clear on the game thread before replacing
 /// the owner; Drop cannot call Unity from an arbitrary DLL teardown thread.
 #[derive(Default)]
 pub struct VisualResources {
-    baked: BTreeMap<usize, u32>,
-    properties: BTreeMap<usize, u32>,
+    baked: BTreeMap<usize, GcHandle>,
+    properties: BTreeMap<usize, GcHandle>,
 }
 impl VisualResources {
     pub fn mesh_count(&self) -> usize {
@@ -35,11 +35,19 @@ impl WeaponVisualSdk {
         api: &Il2CppApi,
         renderer: Object,
         camera: Object,
-        effect: Option<Method>,
+        effect: Option<(Method, bool)>,
         resources: &mut VisualResources,
     ) -> Option<Object> {
-        let mesh = if self.component(api, renderer, self.skinned_type).is_some() || effect.is_some()
-        {
+        let is_skinned = self.component(api, renderer, self.skinned_type) == Some(renderer);
+        let mesh = if is_skinned || effect.is_some() {
+            if let Some((_, is_particle)) = effect {
+                if camera.is_null() {
+                    return None;
+                }
+                if is_particle && !self.particle_ready(api, renderer) {
+                    return None;
+                }
+            }
             let id = renderer as usize;
             let handle = if let Some(handle) = resources.baked.get(&id) {
                 *handle
@@ -59,7 +67,7 @@ impl WeaponVisualSdk {
                 handle
             };
             let mesh = api.retained_object(handle)?;
-            let success = if let Some(bake) = effect {
+            let success = if let Some((bake, _)) = effect {
                 // Both native ParticleSystemBakeMeshOptions.Default and bool
                 // useTransform=false have the zero representation. With neither
                 // transform baked in, the same rig mapping applies exactly once.
@@ -87,6 +95,24 @@ impl WeaponVisualSdk {
             mesh
         };
         Some(mesh)
+    }
+
+    fn particle_ready(&self, api: &Il2CppApi, renderer: Object) -> bool {
+        let (Some(ps_ty), Some(count_m)) = (self.particle_system_type, self.particle_count) else {
+            return false;
+        };
+        let Some(ps) = self.component(api, renderer, ps_ty) else {
+            return false;
+        };
+        if let Some(mode_m) = self.particle_render_mode {
+            let mode = unsafe { api.invoke(mode_m, renderer, &mut []) };
+            // ParticleSystemRenderMode::None == 4
+            if unsafe { api.unbox::<i32>(mode) } == Some(4) {
+                return false;
+            }
+        }
+        let count = unsafe { api.invoke(count_m, ps, &mut []) };
+        unsafe { api.unbox::<i32>(count) }.unwrap_or(0) > 0
     }
 
     pub(super) fn source_properties(

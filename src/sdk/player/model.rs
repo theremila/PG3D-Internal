@@ -1,17 +1,19 @@
 use super::PlayerSdk;
-use crate::il2cpp::Il2CppApi;
-use crate::il2cpp::Object;
+use crate::il2cpp::{Il2CppApi, Object};
 use crate::memory;
 use crate::sdk::unity::UnitySdk;
 
+fn read_obj(base: Object, offset: Option<usize>) -> Option<Object> {
+    if base.is_null() {
+        return None;
+    }
+    let ptr = unsafe { memory::read::<usize>(base as usize + offset?) } as Object;
+    (!ptr.is_null()).then_some(ptr)
+}
+
 impl PlayerSdk {
     pub(super) fn skin_component(&self, player: Object, offset: Option<usize>) -> Option<Object> {
-        let skin = unsafe { memory::read::<usize>(player as usize + self.skin_name_off?) };
-        if skin == 0 {
-            return None;
-        }
-        let object = unsafe { memory::read::<usize>(skin + offset?) } as Object;
-        if object.is_null() { None } else { Some(object) }
+        read_obj(read_obj(player, self.skin_name_off)?, offset)
     }
 
     pub fn skin_transform(
@@ -20,9 +22,7 @@ impl PlayerSdk {
         unity: &UnitySdk,
         player: Object,
     ) -> Option<Object> {
-        let skin =
-            unsafe { memory::read::<usize>(player as usize + self.skin_name_off?) } as Object;
-        unity.component_transform(api, skin)
+        unity.component_transform(api, read_obj(player, self.skin_name_off)?)
     }
 
     pub fn fps_arms(&self, player: Object) -> Option<Object> {
@@ -43,9 +43,7 @@ impl PlayerSdk {
         {
             return None;
         }
-        let player =
-            unsafe { memory::read::<usize>(skin as usize + self.skin_player_off?) } as Object;
-        if player.is_null() { None } else { Some(player) }
+        read_obj(skin, self.skin_player_off)
     }
 
     pub fn is_player_animation(&self, animation: Object, player: Object) -> bool {
@@ -53,23 +51,20 @@ impl PlayerSdk {
     }
 
     pub fn model_pose_bones(&self, player: Object) -> (Option<Object>, Option<Object>) {
-        let read = |offset: Option<usize>| {
-            let wrapper = self.skin_component(player, self.player_animation_off)?;
-            let bone = unsafe { memory::read::<usize>(wrapper as usize + offset?) } as Object;
-            if bone.is_null() { None } else { Some(bone) }
+        let Some(wrapper) = self.skin_component(player, self.player_animation_off) else {
+            return (None, None);
         };
-        (read(self.model_root_off), read(self.model_head_off))
+        (
+            read_obj(wrapper, self.model_root_off),
+            read_obj(wrapper, self.model_head_off),
+        )
     }
 
     pub fn weapon_points(&self, player: Object) -> Option<(Object, Object)> {
         let wrapper = self.skin_component(player, self.player_animation_off)?;
-        let read = |off: Option<usize>| {
-            let p = unsafe { memory::read::<usize>(wrapper as usize + off?) } as Object;
-            if p.is_null() { None } else { Some(p) }
-        };
         Some((
-            read(self.weapon_points_off[0])?,
-            read(self.weapon_points_off[1])?,
+            read_obj(wrapper, self.weapon_points_off[0])?,
+            read_obj(wrapper, self.weapon_points_off[1])?,
         ))
     }
 
@@ -81,14 +76,11 @@ impl PlayerSdk {
         unity: &UnitySdk,
         player: Object,
     ) -> Option<(Object, Object)> {
-        let control = self.control(player)?;
-        let rig = unsafe { memory::read::<usize>(control as usize + self.held_rig_off?) } as Object;
-        if rig.is_null() {
-            return None;
-        }
-        let source = unity.game_object_transform(api, rig)?;
-        let world = self.weapon_points(player)?.1;
-        Some((source, world))
+        let rig = read_obj(self.control(player)?, self.held_rig_off)?;
+        Some((
+            unity.game_object_transform(api, rig)?,
+            self.weapon_points(player)?.1,
+        ))
     }
 
     pub fn model_animators(&self, player: Object) -> Vec<Object> {
@@ -98,55 +90,33 @@ impl PlayerSdk {
         ]
         .into_iter()
         .filter_map(|(wrapper_off, animator_off)| {
-            let wrapper = self.skin_component(player, wrapper_off)?;
-            let animator =
-                unsafe { memory::read::<usize>(wrapper as usize + animator_off?) } as Object;
-            if animator.is_null() {
-                None
-            } else {
-                Some(animator)
-            }
+            read_obj(self.skin_component(player, wrapper_off)?, animator_off)
         })
         .collect()
     }
 
     pub fn model_arms_renderer(&self, player: Object) -> Option<Object> {
-        let offset = self.model_renderer_offsets[2]?;
-        let renderer = unsafe { memory::read::<usize>(player as usize + offset) } as Object;
-        if renderer.is_null() {
-            None
-        } else {
-            Some(renderer)
-        }
+        read_obj(player, self.model_renderer_offsets[2])
     }
 
     pub fn model_renderers(&self, player: Object) -> Vec<Object> {
         self.model_renderer_offsets
             .iter()
-            .flatten()
-            .map(|offset| unsafe { memory::read::<usize>(player as usize + offset) } as Object)
-            .filter(|renderer| !renderer.is_null())
+            .filter_map(|&off| read_obj(player, off))
             .collect()
     }
 
     pub fn fps_renderer(&self, player: Object) -> Option<Object> {
-        let renderer =
-            unsafe { memory::read::<usize>(player as usize + self.fps_renderer_off?) } as Object;
-        if renderer.is_null() {
-            None
-        } else {
-            Some(renderer)
-        }
+        read_obj(player, self.fps_renderer_off)
     }
 
     pub fn third_person_renderers(&self, api: &Il2CppApi, player: Object) -> Vec<Object> {
-        let (Some(animation), Some(offset)) = (
-            self.skin_component(player, self.third_animation_off),
-            self.third_renderers_off,
-        ) else {
+        let Some(array) = self
+            .skin_component(player, self.third_animation_off)
+            .and_then(|anim| read_obj(anim, self.third_renderers_off))
+        else {
             return Vec::new();
         };
-        let array = unsafe { memory::read::<usize>(animation as usize + offset) } as Object;
         (0..api.array_len(array).min(256))
             .map(|i| unsafe { api.array_get_obj(array, i) })
             .filter(|renderer| !renderer.is_null())
@@ -154,18 +124,12 @@ impl PlayerSdk {
     }
 
     pub fn skin_objects(&self, player: Object) -> Option<(Object, Object, Object)> {
-        let skin = unsafe { memory::read::<usize>(player as usize + self.skin_name_off?) };
-        if skin == 0 {
-            return None;
-        }
-        let read_obj = |off: Option<usize>| -> Object {
-            off.map(|o| unsafe { memory::read::<usize>(skin + o) } as Object)
-                .unwrap_or(std::ptr::null_mut())
-        };
+        let skin = read_obj(player, self.skin_name_off)?;
+        let or_null = |off| read_obj(skin, off).unwrap_or(std::ptr::null_mut());
         Some((
-            read_obj(self.skin_fps_obj_off),
-            read_obj(self.skin_body_layer_off),
-            read_obj(self.skin_head_obj_off),
+            or_null(self.skin_fps_obj_off),
+            or_null(self.skin_body_layer_off),
+            or_null(self.skin_head_obj_off),
         ))
     }
 }

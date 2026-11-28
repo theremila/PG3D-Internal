@@ -25,7 +25,7 @@ pub fn render(ui: &Ui, cfg: &Config) {
     let draw = DrawUtil::background(ui);
 
     for player in &snap.players {
-        if player.distance > esp.max_distance {
+        if !player.on_screen || player.distance > esp.max_distance {
             continue;
         }
 

@@ -1,6 +1,11 @@
 use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::{VK_DELETE, VK_END};
 
 pub const PROJECT_NAME: &str = "opezdolsense";
+pub const SETTINGS_DIR: &str = PROJECT_NAME;
+pub const SETTINGS_FILE: &str = "settings.json";
+pub const LEGACY_SETTINGS_FILE: &str = "config.json";
+pub const LOGS_SUBDIR: &str = "logs";
+pub const DIAGNOSTICS_LOG_FILE: &str = "diagnostics.log";
 
 pub const KEY_MENU: u16 = VK_DELETE.0;
 pub const KEY_EJECT: u16 = VK_END.0;
@@ -8,14 +13,23 @@ pub const KEY_EJECT: u16 = VK_END.0;
 pub const FOV_MIN: f32 = 30.0;
 pub const FOV_MAX: f32 = 150.0;
 
-pub const AIM_FOV_MIN: f32 = 15.0;
-pub const AIM_FOV_MAX: f32 = 400.0;
+pub const AIM_FOV_MIN: f32 = 1.0;
+pub const AIM_FOV_MAX: f32 = 180.0;
 
 pub const AIM_SPEED_MIN: f32 = 1.0;
 pub const AIM_SPEED_MAX: f32 = 100.0;
 
+pub const AUTO_FIRE_DELAY_MIN: f32 = 0.0;
+pub const AUTO_FIRE_DELAY_MAX: f32 = 250.0;
+
+pub const RAGE_MIN_DAMAGE_MIN: f32 = 1.0;
+pub const RAGE_MIN_DAMAGE_MAX: f32 = 200.0;
+
 pub const SPEED_MULT_MIN: f32 = 1.0;
 pub const SPEED_MULT_MAX: f32 = 5.0;
+
+pub const AIR_SPEED_MIN: f32 = 1.0;
+pub const AIR_SPEED_MAX: f32 = 40.0;
 
 pub const THIRD_PERSON_MIN: f32 = 1.5;
 pub const THIRD_PERSON_MAX: f32 = 8.0;

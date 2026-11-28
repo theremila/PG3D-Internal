@@ -13,10 +13,15 @@ pub(super) unsafe extern "C" fn detour_character_move(
     if this as usize != h.local_character.load(Ordering::Relaxed) {
         return unsafe { original(this, motion, method_info) };
     }
-    let cfg = config::global().read().clone();
+    let (enabled, speed_limit) = {
+        let cfg = config::global().read();
+        (
+            cfg.player.air_strafe && !cfg.menu_open,
+            cfg.player.air_speed,
+        )
+    };
     if INSTALLED.load(Ordering::Acquire)
-        && cfg.visuals.auto_strafe
-        && !cfg.menu_open
+        && enabled
         && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk())
         && let (Some(grounded), Some(dt), Some(frame)) = (
             sdk.unity.character_grounded(api, this),
@@ -52,7 +57,7 @@ pub(super) unsafe extern "C" fn detour_character_move(
                     frame,
                     grounded,
                     jump_held: down(0x20),
-                    speed_limit: cfg.visuals.air_movement_speed,
+                    speed_limit,
                 },
             );
         }

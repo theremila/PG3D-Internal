@@ -63,7 +63,7 @@ impl ThirdPerson {
             let rotation = world.visual_offset(actor, head_pitch, yaw);
             sdk.unity.set_transform_rotation(api, bone, rotation);
         }
-        crate::core::diagnostics::record(2, || {
+        crate::core::diagnostics::record(crate::core::diagnostics::DiagChannel::Pose, || {
             let direction = |bone: Option<Object>| {
                 bone.and_then(|t| sdk.unity.transform_rotation(api, t))
                     .map(|q| q.forward())

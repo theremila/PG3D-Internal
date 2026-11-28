@@ -82,6 +82,14 @@ impl Vec3 {
         (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
     }
 
+    pub fn dot(self, rhs: Self) -> f32 {
+        self.x * rhs.x + self.y * rhs.y + self.z * rhs.z
+    }
+
+    pub fn len_sq(self) -> f32 {
+        self.dot(self)
+    }
+
     pub fn normalize(self) -> Option<Self> {
         let len = self.len();
         if len <= 1e-5 {

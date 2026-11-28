@@ -2,14 +2,16 @@ mod aim;
 mod anti_aim;
 mod esp;
 mod misc;
+mod player;
 mod storage;
 mod visuals;
 mod weapon;
 
-pub use aim::{AimConfig, AimHitbox, AimKey};
+pub use aim::{AimConfig, AimKey, AimMode, AimProfile, HitboxKind, ResolvedAim, WeaponCategory};
 pub use anti_aim::{AntiAimConfig, AntiAimPitch, AntiAimYaw};
 pub use esp::{EspConfig, EspGroup};
 pub use misc::MiscConfig;
+pub use player::PlayerConfig;
 use serde::{Deserialize, Serialize};
 pub use storage::{global, reload_into, save};
 pub use visuals::VisualsConfig;
@@ -23,6 +25,7 @@ pub struct Config {
     pub aim: AimConfig,
     pub anti_aim: AntiAimConfig,
     pub weapon: WeaponConfig,
+    pub player: PlayerConfig,
     pub visuals: VisualsConfig,
     pub esp: EspConfig,
     pub misc: MiscConfig,
@@ -35,6 +38,7 @@ impl Default for Config {
             aim: AimConfig::default(),
             anti_aim: AntiAimConfig::default(),
             weapon: WeaponConfig::default(),
+            player: PlayerConfig::default(),
             visuals: VisualsConfig::default(),
             esp: EspConfig::default(),
             misc: MiscConfig::default(),

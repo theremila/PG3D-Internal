@@ -6,15 +6,15 @@ use crate::unity::Quat;
 use crate::unity::Vec2;
 
 impl PlayerSdk {
-    pub fn fire_action(&self, api: &Il2CppApi, _player: Object, mut pressed: bool) -> bool {
+    pub fn fire_action(&self, api: &Il2CppApi, menu_open: bool, mut pressed: bool) -> bool {
         let (
-            Some(gui_class),
+            Some(gui_field),
             Some(button_type),
             Some(offset),
             Some(get_component),
             Some(set_pressed),
         ) = (
-            self.gui_class,
+            self.gui_instance_field,
             self.fire_button_type,
             self.right_fire_button_off,
             self.get_component,
@@ -23,9 +23,7 @@ impl PlayerSdk {
         else {
             return false;
         };
-        let Some(gui) =
-            api.static_object_field(gui_class as crate::il2cpp::Class, "丒且丂丆七丌丄丏上")
-        else {
+        let Some(gui) = api.static_field_object(gui_field) else {
             return false;
         };
         let object = unsafe { memory::read::<usize>(gui as usize + offset) } as Object;
@@ -36,6 +34,21 @@ impl PlayerSdk {
         if button.is_null() {
             return false;
         }
+        // Keep genuine manual input while only owning the automatic hold.
+        if !menu_open {
+            use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+            pressed |= unsafe { GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 };
+        }
+        let Some(get_pressed) = self.get_fire_pressed else {
+            return false;
+        };
+        let current = unsafe { api.invoke(get_pressed, button, &mut []) };
+        let Some(current) = (unsafe { api.unbox::<bool>(current) }) else {
+            return false;
+        };
+        if current == pressed {
+            return true;
+        }
         if pressed {
             let Some(can_press) = self.can_fire_press else {
                 return false;
@@ -45,10 +58,8 @@ impl PlayerSdk {
                 return false;
             }
         }
-        // The same SetPressed entry used by FireTouchButton's normal input handler.
-        // The game owns ammo consumption, cooldown, reload and charge processing.
-        use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
-        pressed |= unsafe { GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 };
+        // Idempotent: SetPressed also emits input callbacks, so call it only when
+        // the game actually needs a transition, including recovery after a reset.
         unsafe {
             api.invoke_checked(
                 set_pressed,

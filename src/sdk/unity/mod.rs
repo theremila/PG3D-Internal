@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use crate::il2cpp::{Domain, Il2CppApi, Image, Method};
+use crate::il2cpp::{Class, Domain, Il2CppApi, Image, Method};
 
 pub struct UnitySdk {
     comp_get_transform: Method,
@@ -15,9 +15,13 @@ pub struct UnitySdk {
     transform_set_local_rot: Option<Method>,
     screen_get_height: Method,
     text_mesh_get_text: Option<Method>,
-    physics_linecast: Option<Method>,
+    shot_trace: Option<shot_trace::ShotTraceSdk>,
+    collider_get_bounds: Option<Method>,
     character_is_grounded: Option<Method>,
     pub character_move_ptr: Option<*mut c_void>,
+    rigidbody_get_mass: Option<Method>,
+    rigidbody_get_use_gravity: Option<Method>,
+    fixed_delta_time: Option<Method>,
     animator_enabled: Option<Method>,
     animator_set_enabled: Option<Method>,
     animator_culling: Option<Method>,
@@ -44,12 +48,39 @@ pub struct UnitySdk {
     pub raycast_ptr: Option<*mut c_void>,
     pub raycast_all_ptr: Option<*mut c_void>,
     pub raycast_non_alloc_ptr: Option<*mut c_void>,
+    pub input_hooks: InputHookTargets,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct InputHookTargets {
+    pub cursor_get_lock_state: Option<Method>,
+    pub cursor_set_lock_state: Option<*mut c_void>,
+    pub cursor_get_visible: Option<Method>,
+    pub cursor_set_visible: Option<*mut c_void>,
+    pub native_input_notify_update: Option<*mut c_void>,
+    pub legacy_get_mouse_button: Option<*mut c_void>,
+    pub legacy_get_mouse_button_down: Option<*mut c_void>,
+    pub legacy_get_mouse_button_up: Option<*mut c_void>,
+    pub legacy_get_key: Option<*mut c_void>,
+    pub legacy_get_key_up: Option<*mut c_void>,
+    pub legacy_get_key_int: Option<*mut c_void>,
+    pub legacy_get_key_down_int: Option<*mut c_void>,
+    pub legacy_get_key_up_int: Option<*mut c_void>,
+    pub legacy_get_mouse_scroll_delta: Option<*mut c_void>,
+    pub legacy_get_axis: Option<*mut c_void>,
+    pub legacy_get_axis_raw: Option<*mut c_void>,
+    pub legacy_get_button: Option<*mut c_void>,
+    pub legacy_get_button_down: Option<*mut c_void>,
+    pub legacy_get_key_down_string: Option<*mut c_void>,
 }
 
 mod animation;
 mod physics;
 mod rendering;
 mod scene;
+mod shot_trace;
+
+pub use shot_trace::{ShotQuery, TraceOptions};
 
 // Resolved metadata is immutable. Engine invocations remain on the game thread.
 unsafe impl Send for UnitySdk {}
@@ -57,133 +88,130 @@ unsafe impl Sync for UnitySdk {}
 
 impl UnitySdk {
     pub fn resolve(api: &Il2CppApi, domain: Domain, core_image: Image) -> Option<Self> {
+        let method =
+            |cls: Option<Class>, name, args| cls.and_then(|c| api.method_from_name(c, name, args));
+        let method_ptr = |cls: Option<Class>, name, args| {
+            method(cls, name, args).and_then(|m| api.method_pointer(m))
+        };
+        let class =
+            |img: Option<Image>, ns, name| img.and_then(|i| api.class_from_name(i, ns, name));
+
         let component_cls = api.class_from_name(core_image, "UnityEngine", "Component")?;
         let transform_cls = api.class_from_name(core_image, "UnityEngine", "Transform")?;
         let screen_cls = api.class_from_name(core_image, "UnityEngine", "Screen")?;
-
-        let comp_get_transform = api.method_from_name(component_cls, "get_transform", 0)?;
-        let comp_get_game_object = api.method_from_name(component_cls, "get_gameObject", 0);
         let game_object_cls = api.class_from_name(core_image, "UnityEngine", "GameObject");
-        let game_object_get_layer =
-            game_object_cls.and_then(|cls| api.method_from_name(cls, "get_layer", 0));
-        let game_object_set_active =
-            game_object_cls.and_then(|cls| api.method_from_name(cls, "SetActive", 1));
-        let game_object_get_transform =
-            game_object_cls.and_then(|cls| api.method_from_name(cls, "get_transform", 0));
-        let transform_get_position = api.method_from_name(transform_cls, "get_position", 0)?;
-        let transform_get_rotation = api.method_from_name(transform_cls, "get_rotation", 0);
-        let transform_set_rotation = api.method_from_name(transform_cls, "set_rotation", 1);
-        let transform_set_local_pos = api.method_from_name(transform_cls, "set_localPosition", 1);
-        let transform_set_local_rot = api.method_from_name(transform_cls, "set_localRotation", 1);
-        let screen_get_height = api.method_from_name(screen_cls, "get_height", 0)?;
-
-        let text_mesh_get_text = api
-            .find_image(domain, "UnityEngine.TextRenderingModule")
-            .and_then(|img| api.class_from_name(img, "UnityEngine", "TextMesh"))
-            .and_then(|cls| api.method_from_name(cls, "get_text", 0));
-
-        let physics_image = api.find_image(domain, "UnityEngine.PhysicsModule");
-        let physics_cls =
-            physics_image.and_then(|img| api.class_from_name(img, "UnityEngine", "Physics"));
-        let character_cls = physics_image
-            .and_then(|img| api.class_from_name(img, "UnityEngine", "CharacterController"));
-        let character_is_grounded =
-            character_cls.and_then(|cls| api.method_from_name(cls, "get_isGrounded", 0));
-        let character_move_ptr = character_cls
-            .and_then(|cls| api.method_from_name(cls, "Move", 1))
-            .and_then(|m| api.method_pointer(m));
-        let physics_scene_cls =
-            physics_image.and_then(|img| api.class_from_name(img, "UnityEngine", "PhysicsScene"));
-
-        let physics_linecast = physics_cls.and_then(|cls| api.method_from_name(cls, "Linecast", 4));
-        let raycast_ptr = physics_scene_cls
-            .and_then(|cls| api.method_from_name(cls, "Internal_Raycast_Injected", 6))
-            .and_then(|m| api.method_pointer(m));
-        let raycast_all_ptr = physics_cls
-            .and_then(|cls| api.method_from_name(cls, "Internal_RaycastAll_Injected", 6))
-            .and_then(|m| api.method_pointer(m));
-        let raycast_non_alloc_ptr = physics_scene_cls
-            .and_then(|cls| api.method_from_name(cls, "Internal_RaycastNonAlloc_Injected", 6))
-            .and_then(|m| api.method_pointer(m));
-
         let renderer_cls = api.class_from_name(core_image, "UnityEngine", "Renderer");
-        let renderer_type = renderer_cls
-            .and_then(|cls| api.reflection_type(cls))
-            .map(|obj| obj as usize);
-        let get_components =
-            game_object_cls.and_then(|cls| api.method_from_name(cls, "GetComponentsInternal", 6));
-        let renderer_enabled =
-            renderer_cls.and_then(|cls| api.method_from_name(cls, "get_enabled", 0));
-        let renderer_set_enabled =
-            renderer_cls.and_then(|cls| api.method_from_name(cls, "set_enabled", 1));
-        let renderer_shadow =
-            renderer_cls.and_then(|cls| api.method_from_name(cls, "get_shadowCastingMode", 0));
-        let renderer_set_shadow =
-            renderer_cls.and_then(|cls| api.method_from_name(cls, "set_shadowCastingMode", 1));
-        let game_object_active =
-            game_object_cls.and_then(|cls| api.method_from_name(cls, "get_activeSelf", 0));
-        let transform_get_local_pos = api.method_from_name(transform_cls, "get_localPosition", 0);
-        let transform_set_position = api.method_from_name(transform_cls, "set_position", 1);
-        let time_cls = api.class_from_name(core_image, "UnityEngine", "Time");
-        let delta_time = time_cls.and_then(|cls| api.method_from_name(cls, "get_deltaTime", 0));
-        let frame_count = time_cls.and_then(|cls| api.method_from_name(cls, "get_frameCount", 0));
-
-        let animator_cls = api
-            .find_image(domain, "UnityEngine.AnimationModule")
-            .and_then(|image| api.class_from_name(image, "UnityEngine", "Animator"));
+        let material_cls = api.class_from_name(core_image, "UnityEngine", "Material");
         let behaviour_cls = api.class_from_name(core_image, "UnityEngine", "Behaviour");
+        let time_cls = api.class_from_name(core_image, "UnityEngine", "Time");
+
+        let text_img = api.find_image(domain, "UnityEngine.TextRenderingModule");
+        let anim_img = api.find_image(domain, "UnityEngine.AnimationModule");
+        let physics_img = api.find_image(domain, "UnityEngine.PhysicsModule");
+
+        let animator_cls = class(anim_img, "UnityEngine", "Animator");
+        let physics_cls = class(physics_img, "UnityEngine", "Physics");
+        let physics_scene_cls = class(physics_img, "UnityEngine", "PhysicsScene");
+        let character_cls = class(physics_img, "UnityEngine", "CharacterController");
+        let collider_cls = class(physics_img, "UnityEngine", "Collider");
+        let rigidbody_cls = class(physics_img, "UnityEngine", "Rigidbody");
+
         Some(Self {
-            animator_enabled: behaviour_cls
-                .and_then(|cls| api.method_from_name(cls, "get_enabled", 0)),
-            animator_set_enabled: behaviour_cls
-                .and_then(|cls| api.method_from_name(cls, "set_enabled", 1)),
-            animator_culling: animator_cls
-                .and_then(|cls| api.method_from_name(cls, "get_cullingMode", 0)),
-            animator_set_culling: animator_cls
-                .and_then(|cls| api.method_from_name(cls, "set_cullingMode", 1)),
-            animator_update: animator_cls.and_then(|cls| api.method_from_name(cls, "Update", 1)),
-            animator_set_float: animator_cls
-                .and_then(|cls| api.method_from_name(cls, "SetFloatID", 2)),
-            animator_set_bool: animator_cls
-                .and_then(|cls| api.method_from_name(cls, "SetBoolID", 2)),
-            shared_materials: renderer_cls
-                .and_then(|class| api.method_from_name(class, "get_sharedMaterials", 0)),
-            main_texture: api
-                .class_from_name(core_image, "UnityEngine", "Material")
-                .and_then(|class| api.method_from_name(class, "get_mainTexture", 0)),
-            renderer_type,
-            get_components,
-            renderer_enabled,
-            renderer_set_enabled,
-            renderer_shadow,
-            renderer_set_shadow,
-            game_object_active,
-            game_object_active_hierarchy: game_object_cls
-                .and_then(|cls| api.method_from_name(cls, "get_activeInHierarchy", 0)),
-            transform_get_local_pos,
-            transform_get_parent: api.method_from_name(transform_cls, "get_parent", 0),
+            comp_get_transform: api.method_from_name(component_cls, "get_transform", 0)?,
+            comp_get_game_object: api.method_from_name(component_cls, "get_gameObject", 0),
+            game_object_get_layer: method(game_object_cls, "get_layer", 0),
+            game_object_set_active: method(game_object_cls, "SetActive", 1),
+            game_object_get_transform: method(game_object_cls, "get_transform", 0),
+            game_object_active: method(game_object_cls, "get_activeSelf", 0),
+            game_object_active_hierarchy: method(game_object_cls, "get_activeInHierarchy", 0),
+            get_components: method(game_object_cls, "GetComponentsInternal", 6),
+            transform_get_position: api.method_from_name(transform_cls, "get_position", 0)?,
+            transform_set_position: api.method_from_name(transform_cls, "set_position", 1),
+            transform_get_rotation: api.method_from_name(transform_cls, "get_rotation", 0),
+            transform_set_rotation: api.method_from_name(transform_cls, "set_rotation", 1),
+            transform_get_local_pos: api.method_from_name(transform_cls, "get_localPosition", 0),
+            transform_set_local_pos: api.method_from_name(transform_cls, "set_localPosition", 1),
             transform_get_local_rot: api.method_from_name(transform_cls, "get_localRotation", 0),
-            transform_set_position,
-            delta_time,
-            frame_count,
-            comp_get_transform,
-            comp_get_game_object,
-            game_object_get_layer,
-            game_object_set_active,
-            game_object_get_transform,
-            transform_get_position,
-            transform_get_rotation,
-            transform_set_rotation,
-            transform_set_local_pos,
-            transform_set_local_rot,
-            screen_get_height,
-            text_mesh_get_text,
-            physics_linecast,
-            character_is_grounded,
-            character_move_ptr,
-            raycast_ptr,
-            raycast_all_ptr,
-            raycast_non_alloc_ptr,
+            transform_set_local_rot: api.method_from_name(transform_cls, "set_localRotation", 1),
+            transform_get_parent: api.method_from_name(transform_cls, "get_parent", 0),
+            screen_get_height: api.method_from_name(screen_cls, "get_height", 0)?,
+            text_mesh_get_text: method(class(text_img, "UnityEngine", "TextMesh"), "get_text", 0),
+            shot_trace: physics_img
+                .and_then(|img| shot_trace::ShotTraceSdk::resolve(api, img, core_image)),
+            collider_get_bounds: method(collider_cls, "get_bounds", 0),
+            character_is_grounded: method(character_cls, "get_isGrounded", 0),
+            character_move_ptr: method_ptr(character_cls, "Move", 1),
+            rigidbody_get_mass: method(rigidbody_cls, "get_mass", 0),
+            rigidbody_get_use_gravity: method(rigidbody_cls, "get_useGravity", 0),
+            delta_time: method(time_cls, "get_deltaTime", 0),
+            fixed_delta_time: method(time_cls, "get_fixedDeltaTime", 0),
+            frame_count: method(time_cls, "get_frameCount", 0),
+            animator_enabled: method(behaviour_cls, "get_enabled", 0),
+            animator_set_enabled: method(behaviour_cls, "set_enabled", 1),
+            animator_culling: method(animator_cls, "get_cullingMode", 0),
+            animator_set_culling: method(animator_cls, "set_cullingMode", 1),
+            animator_update: method(animator_cls, "Update", 1),
+            animator_set_float: method(animator_cls, "SetFloatID", 2),
+            animator_set_bool: method(animator_cls, "SetBoolID", 2),
+            shared_materials: method(renderer_cls, "get_sharedMaterials", 0),
+            main_texture: method(material_cls, "get_mainTexture", 0),
+            renderer_type: renderer_cls
+                .and_then(|cls| api.reflection_type(cls))
+                .map(|obj| obj as usize),
+            renderer_enabled: method(renderer_cls, "get_enabled", 0),
+            renderer_set_enabled: method(renderer_cls, "set_enabled", 1),
+            renderer_shadow: method(renderer_cls, "get_shadowCastingMode", 0),
+            renderer_set_shadow: method(renderer_cls, "set_shadowCastingMode", 1),
+            raycast_ptr: method_ptr(physics_scene_cls, "Internal_Raycast_Injected", 6),
+            raycast_all_ptr: method_ptr(physics_cls, "Internal_RaycastAll_Injected", 6),
+            raycast_non_alloc_ptr: method_ptr(
+                physics_scene_cls,
+                "Internal_RaycastNonAlloc_Injected",
+                6,
+            ),
+            input_hooks: resolve_input_hook_targets(api, domain, core_image),
         })
+    }
+}
+
+fn resolve_input_hook_targets(
+    api: &Il2CppApi,
+    domain: Domain,
+    core_image: Image,
+) -> InputHookTargets {
+    let ptr = |cls: Option<Class>, name, args| {
+        cls.and_then(|c| api.method_from_name(c, name, args))
+            .and_then(|m| api.method_pointer(m))
+    };
+
+    let cursor_cls = api.class_from_name(core_image, "UnityEngine", "Cursor");
+    let native_input_cls = api
+        .find_image(domain, "UnityEngine.InputModule")
+        .and_then(|img| api.class_from_name(img, "UnityEngineInternal.Input", "NativeInputSystem"));
+    let legacy_img = api.find_image(domain, "UnityEngine.InputLegacyModule");
+    let input_cls = legacy_img.and_then(|img| api.class_from_name(img, "UnityEngine", "Input"));
+    let unsafe_input_cls = legacy_img
+        .and_then(|img| api.class_from_name(img, "UnityEngine.Internal", "InputUnsafeUtility"));
+
+    InputHookTargets {
+        cursor_get_lock_state: cursor_cls.and_then(|c| api.method_from_name(c, "get_lockState", 0)),
+        cursor_set_lock_state: ptr(cursor_cls, "set_lockState", 1),
+        cursor_get_visible: cursor_cls.and_then(|c| api.method_from_name(c, "get_visible", 0)),
+        cursor_set_visible: ptr(cursor_cls, "set_visible", 1),
+        native_input_notify_update: ptr(native_input_cls, "NotifyUpdate", 2),
+        legacy_get_mouse_button: ptr(input_cls, "GetMouseButton", 1),
+        legacy_get_mouse_button_down: ptr(input_cls, "GetMouseButtonDown", 1),
+        legacy_get_mouse_button_up: ptr(input_cls, "GetMouseButtonUp", 1),
+        legacy_get_key: ptr(input_cls, "GetKey", 1),
+        legacy_get_key_up: ptr(input_cls, "GetKeyUp", 1),
+        legacy_get_key_int: ptr(input_cls, "GetKeyInt", 1),
+        legacy_get_key_down_int: ptr(input_cls, "GetKeyDownInt", 1),
+        legacy_get_key_up_int: ptr(input_cls, "GetKeyUpInt", 1),
+        legacy_get_mouse_scroll_delta: ptr(input_cls, "get_mouseScrollDelta_Injected", 1),
+        legacy_get_axis: ptr(unsafe_input_cls, "GetAxis", 1),
+        legacy_get_axis_raw: ptr(unsafe_input_cls, "GetAxisRaw", 1),
+        legacy_get_button: ptr(unsafe_input_cls, "GetButton", 1),
+        legacy_get_button_down: ptr(unsafe_input_cls, "GetButtonDown", 1),
+        legacy_get_key_down_string: ptr(unsafe_input_cls, "GetKeyDownString", 1),
     }
 }

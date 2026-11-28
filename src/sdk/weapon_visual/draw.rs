@@ -21,7 +21,10 @@ impl WeaponVisualSdk {
         let effect = self
             .effect_bakers
             .iter()
-            .find_map(|(ty, bake)| self.component(api, renderer, *ty).map(|_| *bake));
+            .find_map(|(ty, bake, is_particle)| {
+                (self.component(api, renderer, *ty) == Some(renderer))
+                    .then_some((*bake, *is_particle))
+            });
         let Some(mesh) = self.source_mesh(api, renderer, camera, effect, resources) else {
             return false;
         };
@@ -52,19 +55,22 @@ impl WeaponVisualSdk {
             if material.is_null() {
                 continue;
             }
-            crate::core::diagnostics::record(3, || {
-                let shader = unsafe { api.invoke(self.get_shader, material, &mut []) };
-                let name = if shader.is_null() {
-                    None
-                } else {
-                    let value = unsafe { api.invoke(self.get_name, shader, &mut []) };
-                    unsafe { api.read_string(value) }
-                };
-                format!(
-                    "visual shader={name:?} light_probes=BlendProbes property_block=true effect={} materials={count}",
-                    effect.is_some()
-                )
-            });
+            crate::core::diagnostics::record(
+                crate::core::diagnostics::DiagChannel::WeaponVisual,
+                || {
+                    let shader = unsafe { api.invoke(self.get_shader, material, &mut []) };
+                    let name = if shader.is_null() {
+                        None
+                    } else {
+                        let value = unsafe { api.invoke(self.get_name, shader, &mut []) };
+                        unsafe { api.read_string(value) }
+                    };
+                    format!(
+                        "visual shader={name:?} light_probes=BlendProbes property_block=true effect={} materials={count}",
+                        effect.is_some()
+                    )
+                },
+            );
             let mut layer: i32 = 0;
             let mut submesh = index as i32;
             let mut shadows: i32 = 1;

@@ -1,5 +1,5 @@
 use super::Config;
-use crate::core::constants::PROJECT_NAME;
+use crate::core::constants::{LEGACY_SETTINGS_FILE, SETTINGS_DIR, SETTINGS_FILE};
 use parking_lot::RwLock;
 use std::{fs, path::PathBuf, sync::OnceLock};
 
@@ -9,24 +9,38 @@ pub fn global() -> &'static RwLock<Config> {
     CONFIG.get_or_init(|| RwLock::new(load_from_disk().unwrap_or_default()))
 }
 
-fn config_path() -> PathBuf {
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        return PathBuf::from(appdata)
-            .join(PROJECT_NAME)
-            .join("config.json");
-    }
-    PathBuf::from(format!("{PROJECT_NAME}.json"))
+fn settings_dir() -> Option<PathBuf> {
+    std::env::var("APPDATA")
+        .ok()
+        .map(|appdata| PathBuf::from(appdata).join(SETTINGS_DIR))
+}
+
+fn settings_path() -> PathBuf {
+    settings_dir().map_or_else(
+        || PathBuf::from(SETTINGS_FILE),
+        |dir| dir.join(SETTINGS_FILE),
+    )
+}
+
+fn legacy_settings_path() -> Option<PathBuf> {
+    settings_dir().map(|dir| dir.join(LEGACY_SETTINGS_FILE))
 }
 
 pub fn load_from_disk() -> Option<Config> {
-    let raw = fs::read_to_string(config_path()).ok()?;
+    let raw = fs::read_to_string(settings_path())
+        .or_else(|_| {
+            legacy_settings_path()
+                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+                .and_then(fs::read_to_string)
+        })
+        .ok()?;
     let mut cfg: Config = serde_json::from_str(&raw).ok()?;
     cfg.menu_open = true;
     Some(cfg)
 }
 
 pub fn save(cfg: &Config) -> bool {
-    let path = config_path();
+    let path = settings_path();
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }

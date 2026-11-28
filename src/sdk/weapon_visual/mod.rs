@@ -31,7 +31,10 @@ pub struct WeaponVisualSdk {
     property_ctor: Method,
     property_dispose: Method,
     get_properties: Method,
-    effect_bakers: Vec<(usize, Method)>,
+    effect_bakers: Vec<(usize, Method, bool)>,
+    particle_system_type: Option<usize>,
+    particle_count: Option<Method>,
+    particle_render_mode: Option<Method>,
     get_shader: Method,
     get_name: Method,
 }
@@ -43,19 +46,30 @@ impl WeaponVisualSdk {
         let class = |name| api.class_from_name(core, "UnityEngine", name);
         let method = |name, member, n| api.method_from_name(class(name)?, member, n);
         let particle = api.find_image(api.domain_get(), "UnityEngine.ParticleSystemModule");
+        let particle_renderer_cls = particle
+            .and_then(|img| api.class_from_name(img, "UnityEngine", "ParticleSystemRenderer"));
+        let particle_system_cls =
+            particle.and_then(|img| api.class_from_name(img, "UnityEngine", "ParticleSystem"));
+        let particle_system_type = particle_system_cls
+            .and_then(|cls| api.reflection_type(cls))
+            .map(|ty| ty as usize);
+        let particle_count =
+            particle_system_cls.and_then(|cls| api.method_from_name(cls, "get_particleCount", 0));
+        let particle_render_mode =
+            particle_renderer_cls.and_then(|cls| api.method_from_name(cls, "get_renderMode", 0));
         let effect_classes = [
-            particle
-                .and_then(|img| api.class_from_name(img, "UnityEngine", "ParticleSystemRenderer")),
-            class("TrailRenderer"),
-            class("LineRenderer"),
+            (particle_renderer_cls, true),
+            (class("TrailRenderer"), false),
+            (class("LineRenderer"), false),
         ];
         let effect_bakers = effect_classes
             .into_iter()
-            .flatten()
-            .filter_map(|cls| {
+            .filter_map(|(cls, is_particle)| {
+                let cls = cls?;
                 Some((
                     api.reflection_type(cls)? as usize,
                     api.method_from_name(cls, "BakeMesh", 3)?,
+                    is_particle,
                 ))
             })
             .collect();
@@ -67,6 +81,9 @@ impl WeaponVisualSdk {
             get_shader: method("Material", "get_shader", 0)?,
             get_name: method("Object", "get_name", 0)?,
             effect_bakers,
+            particle_system_type,
+            particle_count,
+            particle_render_mode,
             mesh_class: class("Mesh")?,
             mesh_ctor: method("Mesh", ".ctor", 0)?,
             mesh_filter_type: api.reflection_type(class("MeshFilter")?)? as usize,

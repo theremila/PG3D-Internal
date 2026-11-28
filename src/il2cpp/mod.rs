@@ -1,3 +1,5 @@
+mod signatures;
+
 use std::ffi::{CString, c_void};
 use std::mem::transmute;
 use std::ptr;
@@ -12,6 +14,7 @@ pub type Field = *mut c_void;
 pub type Method = *mut c_void;
 pub type Object = *mut c_void;
 pub type Il2CppType = *const c_void;
+pub type GcHandle = usize;
 
 type FnDomainGet = unsafe extern "C" fn() -> Domain;
 type FnThreadAttach = unsafe extern "C" fn(Domain) -> *mut c_void;
@@ -29,6 +32,12 @@ type FnRuntimeInvoke =
     unsafe extern "C" fn(Method, Object, *mut *mut c_void, *mut Object) -> Object;
 type FnObjectUnbox = unsafe extern "C" fn(Object) -> *mut c_void;
 type FnArrayLength = unsafe extern "C" fn(Object) -> u32;
+type FnFieldStaticGetValue = unsafe extern "C" fn(Field, *mut Object);
+type FnObjectNew = unsafe extern "C" fn(Class) -> Object;
+type FnClassGetType = unsafe extern "C" fn(Class) -> Il2CppType;
+type FnTypeGetObject = unsafe extern "C" fn(Il2CppType) -> Object;
+type FnClassValueSize = unsafe extern "C" fn(Class, *mut u32) -> i32;
+type FnFree = unsafe extern "C" fn(*mut c_void);
 
 pub struct Il2CppApi {
     domain_get: FnDomainGet,
@@ -46,9 +55,15 @@ pub struct Il2CppApi {
     runtime_invoke: FnRuntimeInvoke,
     object_unbox: FnObjectUnbox,
     array_length: FnArrayLength,
-    gc_new: unsafe extern "C" fn(Object, bool) -> u32,
-    gc_target: unsafe extern "C" fn(u32) -> Object,
-    gc_free: unsafe extern "C" fn(u32),
+    gc_new: unsafe extern "C" fn(Object, bool) -> GcHandle,
+    gc_target: unsafe extern "C" fn(GcHandle) -> Object,
+    gc_free: unsafe extern "C" fn(GcHandle),
+    field_static_get_value: Option<FnFieldStaticGetValue>,
+    object_new: Option<FnObjectNew>,
+    class_get_type: Option<FnClassGetType>,
+    type_get_object: Option<FnTypeGetObject>,
+    class_value_size: Option<FnClassValueSize>,
+    free: Option<FnFree>,
 }
 
 impl Il2CppApi {
@@ -59,6 +74,13 @@ impl Il2CppApi {
             ($name:literal, $ty:ty) => {{
                 let ptr = memory::get_proc_address(module, $name)?;
                 unsafe { transmute::<*const c_void, $ty>(ptr) }
+            }};
+        }
+
+        macro_rules! opt_sym {
+            ($name:literal, $ty:ty) => {{
+                memory::get_proc_address(module, $name)
+                    .map(|ptr| unsafe { transmute::<*const c_void, $ty>(ptr) })
             }};
         }
 
@@ -86,53 +108,59 @@ impl Il2CppApi {
             array_length: sym!("il2cpp_array_length", FnArrayLength),
             gc_new: sym!(
                 "il2cpp_gchandle_new",
-                unsafe extern "C" fn(Object, bool) -> u32
+                unsafe extern "C" fn(Object, bool) -> GcHandle
             ),
             gc_target: sym!(
                 "il2cpp_gchandle_get_target",
-                unsafe extern "C" fn(u32) -> Object
+                unsafe extern "C" fn(GcHandle) -> Object
             ),
-            gc_free: sym!("il2cpp_gchandle_free", unsafe extern "C" fn(u32)),
+            gc_free: sym!("il2cpp_gchandle_free", unsafe extern "C" fn(GcHandle)),
+            field_static_get_value: opt_sym!(
+                "il2cpp_field_static_get_value",
+                FnFieldStaticGetValue
+            ),
+            object_new: opt_sym!("il2cpp_object_new", FnObjectNew),
+            class_get_type: opt_sym!("il2cpp_class_get_type", FnClassGetType),
+            type_get_object: opt_sym!("il2cpp_type_get_object", FnTypeGetObject),
+            class_value_size: opt_sym!("il2cpp_class_value_size", FnClassValueSize),
+            free: opt_sym!("il2cpp_free", FnFree),
         })
     }
 
-    pub fn static_object_field(&self, class: Class, name: &str) -> Option<Object> {
+    pub fn field_from_name(&self, class: Class, name: &str) -> Option<Field> {
         let name = CString::new(name).ok()?;
         let field = unsafe { (self.class_get_field_from_name)(class, name.as_ptr()) };
+        if field.is_null() { None } else { Some(field) }
+    }
+
+    /// Reads a cached static reference field without per-call symbol lookup or string allocation.
+    pub fn static_field_object(&self, field: Field) -> Option<Object> {
         if field.is_null() {
             return None;
         }
-        let module = memory::get_module_handle("GameAssembly.dll")?;
-        let read: unsafe extern "C" fn(Field, *mut Object) = unsafe {
-            transmute(memory::get_proc_address(
-                module,
-                "il2cpp_field_static_get_value",
-            )?)
-        };
+        let read = self.field_static_get_value?;
         let mut object = ptr::null_mut();
         unsafe { read(field, &mut object) };
         if object.is_null() { None } else { Some(object) }
     }
 
-    pub fn retain_object(&self, object: Object) -> Option<u32> {
+    pub fn retain_object(&self, object: Object) -> Option<GcHandle> {
         if object.is_null() {
             return None;
         }
         let handle = unsafe { (self.gc_new)(object, false) };
         if handle == 0 { None } else { Some(handle) }
     }
-    pub fn retained_object(&self, handle: u32) -> Option<Object> {
+    pub fn retained_object(&self, handle: GcHandle) -> Option<Object> {
         let object = unsafe { (self.gc_target)(handle) };
         if object.is_null() { None } else { Some(object) }
     }
-    pub fn release_object(&self, handle: u32) {
+    pub fn release_object(&self, handle: GcHandle) {
         unsafe { (self.gc_free)(handle) };
     }
 
     pub fn new_object(&self, class: Class) -> Option<Object> {
-        let module = memory::get_module_handle("GameAssembly.dll")?;
-        let allocate: unsafe extern "C" fn(Class) -> Object =
-            unsafe { transmute(memory::get_proc_address(module, "il2cpp_object_new")?) };
+        let allocate = self.object_new?;
         let object = unsafe { allocate(class) };
         if object.is_null() { None } else { Some(object) }
     }
@@ -155,13 +183,18 @@ impl Il2CppApi {
     }
 
     pub fn reflection_type(&self, class: Class) -> Option<Object> {
-        let module = memory::get_module_handle("GameAssembly.dll")?;
-        let get_type: unsafe extern "C" fn(Class) -> Il2CppType =
-            unsafe { transmute(memory::get_proc_address(module, "il2cpp_class_get_type")?) };
-        let get_object: unsafe extern "C" fn(Il2CppType) -> Object =
-            unsafe { transmute(memory::get_proc_address(module, "il2cpp_type_get_object")?) };
+        let get_type = self.class_get_type?;
+        let get_object = self.type_get_object?;
         let object = unsafe { get_object(get_type(class)) };
         if object.is_null() { None } else { Some(object) }
+    }
+
+    /// Value payload size from the current runtime, excluding the boxed-object header.
+    pub fn value_size(&self, class: Class) -> Option<usize> {
+        let get = self.class_value_size?;
+        let mut alignment = 0_u32;
+        let size = unsafe { get(class, &mut alignment) };
+        (size > 0 && size <= 4096).then_some(size as usize)
     }
 
     pub fn array_len(&self, array: Object) -> usize {
@@ -249,9 +282,21 @@ impl Il2CppApi {
                 continue;
             }
             let name_ptr = unsafe { (self.type_get_name)(ty) };
-            if let Some(name) = unsafe { memory::read_cstr(name_ptr) }
-                && (name == type_name || name.ends_with(&format!(".{type_name}")))
-            {
+            let matched = if name_ptr.is_null() {
+                false
+            } else {
+                let is_match = unsafe { memory::read_cstr(name_ptr) }.is_some_and(|name| {
+                    name == type_name
+                        || name
+                            .strip_suffix(type_name)
+                            .is_some_and(|prefix| prefix.ends_with('.'))
+                });
+                if let Some(free) = self.free {
+                    unsafe { free(name_ptr.cast_mut().cast()) };
+                }
+                is_match
+            };
+            if matched {
                 return Some(unsafe { (self.field_get_offset)(field) });
             }
         }
@@ -276,6 +321,19 @@ impl Il2CppApi {
     /// # Safety
     /// Caller must ensure `method`, `obj`, and `args` match the IL2CPP method signature.
     pub unsafe fn invoke(&self, method: Method, obj: Object, args: &mut [*mut c_void]) -> Object {
+        unsafe { self.try_invoke(method, obj, args) }.unwrap_or(ptr::null_mut())
+    }
+
+    /// Unlike invoke, preserves the distinction between a successful null result
+    /// and a managed exception, needed for optional component queries.
+    /// # Safety
+    /// Caller must ensure the object and arguments match the managed signature.
+    pub unsafe fn try_invoke(
+        &self,
+        method: Method,
+        obj: Object,
+        args: &mut [*mut c_void],
+    ) -> Option<Object> {
         let mut exc: Object = ptr::null_mut();
         let params = if args.is_empty() {
             ptr::null_mut()
@@ -284,9 +342,9 @@ impl Il2CppApi {
         };
         let res = unsafe { (self.runtime_invoke)(method, obj, params, &mut exc) };
         if !exc.is_null() {
-            return ptr::null_mut();
+            return None;
         }
-        res
+        Some(res)
     }
 
     /// # Safety

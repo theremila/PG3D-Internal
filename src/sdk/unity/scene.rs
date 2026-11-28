@@ -1,30 +1,43 @@
 use super::UnitySdk;
-use crate::il2cpp::Il2CppApi;
-use crate::il2cpp::Object;
-use crate::unity::Quat;
-use crate::unity::Vec3;
-use std::ffi::c_void;
+use crate::il2cpp::{Il2CppApi, Method, Object};
+use crate::unity::{Quat, Vec3};
+
+fn invoke_unbox<T: Copy>(api: &Il2CppApi, method: Option<Method>, obj: Object) -> Option<T> {
+    if obj.is_null() {
+        return None;
+    }
+    let res = unsafe { api.invoke(method?, obj, &mut []) };
+    unsafe { api.unbox::<T>(res) }
+}
+
+fn invoke_obj(api: &Il2CppApi, method: Option<Method>, obj: Object) -> Option<Object> {
+    if obj.is_null() {
+        return None;
+    }
+    let res = unsafe { api.invoke(method?, obj, &mut []) };
+    (!res.is_null()).then_some(res)
+}
+
+fn invoke_set<T>(api: &Il2CppApi, method: Option<Method>, obj: Object, mut val: T) {
+    if obj.is_null() {
+        return;
+    }
+    if let Some(m) = method {
+        unsafe { api.invoke(m, obj, &mut [(&mut val as *mut T).cast()]) };
+    }
+}
 
 impl UnitySdk {
     pub fn game_object_active_in_hierarchy(&self, api: &Il2CppApi, object: Object) -> Option<bool> {
-        if object.is_null() {
-            return None;
-        }
-        let value = unsafe { api.invoke(self.game_object_active_hierarchy?, object, &mut []) };
-        unsafe { api.unbox::<bool>(value) }
+        invoke_unbox(api, self.game_object_active_hierarchy, object)
     }
 
     pub fn game_object_active(&self, api: &Il2CppApi, object: Object) -> Option<bool> {
-        if object.is_null() {
-            return None;
-        }
-        let result = unsafe { api.invoke(self.game_object_active?, object, &mut []) };
-        unsafe { api.unbox::<bool>(result) }
+        invoke_unbox(api, self.game_object_active, object)
     }
 
     pub fn transform_parent(&self, api: &Il2CppApi, transform: Object) -> Option<Object> {
-        let parent = unsafe { api.invoke(self.transform_get_parent?, transform, &mut []) };
-        if parent.is_null() { None } else { Some(parent) }
+        invoke_obj(api, self.transform_get_parent, transform)
     }
 
     pub fn transform_is_ancestor(
@@ -57,9 +70,9 @@ impl UnitySdk {
             if transform == root {
                 return objects;
             }
-            let object = unsafe { api.invoke(get_object, transform, &mut []) };
-            if !object.is_null() {
-                objects.push(object);
+            let go = unsafe { api.invoke(get_object, transform, &mut []) };
+            if !go.is_null() {
+                objects.push(go);
             }
             let Some(parent) = self.transform_parent(api, transform) else {
                 break;
@@ -70,109 +83,54 @@ impl UnitySdk {
     }
 
     pub fn transform_local_rotation(&self, api: &Il2CppApi, object: Object) -> Option<Quat> {
-        let result = unsafe { api.invoke(self.transform_get_local_rot?, object, &mut []) };
-        unsafe { api.unbox::<Quat>(result) }
+        invoke_unbox(api, self.transform_get_local_rot, object)
     }
 
     pub fn transform_local_position(&self, api: &Il2CppApi, object: Object) -> Option<Vec3> {
-        let result = unsafe { api.invoke(self.transform_get_local_pos?, object, &mut []) };
-        unsafe { api.unbox::<Vec3>(result) }
+        invoke_unbox(api, self.transform_get_local_pos, object)
     }
 
-    pub fn set_transform_position(&self, api: &Il2CppApi, object: Object, mut position: Vec3) {
-        if let Some(method) = self.transform_set_position {
-            unsafe { api.invoke(method, object, &mut [(&mut position as *mut Vec3).cast()]) };
-        }
+    pub fn set_transform_position(&self, api: &Il2CppApi, object: Object, position: Vec3) {
+        invoke_set(api, self.transform_set_position, object, position);
     }
 
     pub fn transform_position(&self, api: &Il2CppApi, transform: Object) -> Option<Vec3> {
-        if transform.is_null() {
-            return None;
-        }
-        let res = unsafe { api.invoke(self.transform_get_position, transform, &mut []) };
-        unsafe { api.unbox::<Vec3>(res) }
+        invoke_unbox(api, Some(self.transform_get_position), transform)
     }
 
     pub fn component_game_object(&self, api: &Il2CppApi, component: Object) -> Option<Object> {
-        if component.is_null() {
-            return None;
-        }
-        let object = unsafe { api.invoke(self.comp_get_game_object?, component, &mut []) };
-        if object.is_null() { None } else { Some(object) }
+        invoke_obj(api, self.comp_get_game_object, component)
     }
 
     pub fn component_transform(&self, api: &Il2CppApi, component: Object) -> Option<Object> {
-        if component.is_null() {
-            return None;
-        }
-        let tr = unsafe { api.invoke(self.comp_get_transform, component, &mut []) };
-        if tr.is_null() { None } else { Some(tr) }
+        invoke_obj(api, Some(self.comp_get_transform), component)
     }
 
     pub fn component_position(&self, api: &Il2CppApi, component: Object) -> Option<Vec3> {
-        let transform = self.component_transform(api, component)?;
-        self.transform_position(api, transform)
+        self.transform_position(api, self.component_transform(api, component)?)
     }
 
     pub fn transform_rotation(&self, api: &Il2CppApi, transform: Object) -> Option<Quat> {
-        if transform.is_null() {
-            return None;
-        }
-        let method = self.transform_get_rotation?;
-        let res = unsafe { api.invoke(method, transform, &mut []) };
-        unsafe { api.unbox::<Quat>(res) }
+        invoke_unbox(api, self.transform_get_rotation, transform)
     }
 
-    pub fn set_transform_rotation(&self, api: &Il2CppApi, transform: Object, mut rot: Quat) {
-        if transform.is_null() {
-            return;
-        }
-        let Some(method) = self.transform_set_rotation else {
-            return;
-        };
-        let mut args: [*mut c_void; 1] = [(&mut rot as *mut Quat).cast()];
-        unsafe { api.invoke(method, transform, &mut args) };
+    pub fn set_transform_rotation(&self, api: &Il2CppApi, transform: Object, rot: Quat) {
+        invoke_set(api, self.transform_set_rotation, transform, rot);
     }
 
-    pub fn set_transform_local_position(&self, api: &Il2CppApi, transform: Object, mut pos: Vec3) {
-        if transform.is_null() {
-            return;
-        }
-        let Some(method) = self.transform_set_local_pos else {
-            return;
-        };
-        let mut args: [*mut c_void; 1] = [(&mut pos as *mut Vec3).cast()];
-        unsafe { api.invoke(method, transform, &mut args) };
+    pub fn set_transform_local_position(&self, api: &Il2CppApi, transform: Object, pos: Vec3) {
+        invoke_set(api, self.transform_set_local_pos, transform, pos);
     }
 
-    pub fn set_transform_local_rotation(&self, api: &Il2CppApi, transform: Object, mut rot: Quat) {
-        if transform.is_null() {
-            return;
-        }
-        let Some(method) = self.transform_set_local_rot else {
-            return;
-        };
-        let mut args: [*mut c_void; 1] = [(&mut rot as *mut Quat).cast()];
-        unsafe { api.invoke(method, transform, &mut args) };
+    pub fn set_transform_local_rotation(&self, api: &Il2CppApi, transform: Object, rot: Quat) {
+        invoke_set(api, self.transform_set_local_rot, transform, rot);
     }
 
-    pub fn set_game_object_active(&self, api: &Il2CppApi, go: Object, mut active: bool) {
-        if go.is_null() {
-            return;
-        }
-        let Some(method) = self.game_object_set_active else {
-            return;
-        };
-        let mut args: [*mut c_void; 1] = [(&mut active as *mut bool).cast()];
-        unsafe { api.invoke(method, go, &mut args) };
+    pub fn set_game_object_active(&self, api: &Il2CppApi, go: Object, active: bool) {
+        invoke_set(api, self.game_object_set_active, go, active);
     }
 
     pub fn game_object_transform(&self, api: &Il2CppApi, go: Object) -> Option<Object> {
-        if go.is_null() {
-            return None;
-        }
-        let method = self.game_object_get_transform?;
-        let tr = unsafe { api.invoke(method, go, &mut []) };
-        if tr.is_null() { None } else { Some(tr) }
+        invoke_obj(api, self.game_object_get_transform, go)
     }
 }

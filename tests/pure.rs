@@ -11,3 +11,11 @@ mod prediction;
 mod unity;
 #[path = "../src/features/view_model.rs"]
 mod view_model;
+
+#[path = "../src/core/damage.rs"]
+mod damage;
+
+#[path = "../src/game/anti_aim.rs"]
+mod anti_aim;
+#[path = "../src/core/raycast.rs"]
+mod raycast;

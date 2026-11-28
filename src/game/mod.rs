@@ -3,5 +3,6 @@ pub mod prediction;
 pub mod runtime;
 pub mod state;
 
+pub mod anti_aim;
 pub mod commands;
 pub mod snapshots;

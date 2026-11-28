@@ -35,7 +35,9 @@ impl ImguiRenderLoop for RenderLoop {
             let mut cfg = config::global().write();
             cfg.menu_open = !cfg.menu_open;
         }
-        ctx.io_mut().mouse_draw_cursor = config::global().read().menu_open;
+        let menu_open = config::global().read().menu_open;
+        gameplay::set_menu_open(menu_open);
+        ctx.io_mut().mouse_draw_cursor = menu_open && !gameplay::is_cursor_unlocked();
     }
 
     fn render(&mut self, ui_ctx: &mut Ui) {
@@ -45,6 +47,7 @@ impl ImguiRenderLoop for RenderLoop {
         self.features.render(ui_ctx, &cfg);
 
         ui::render(ui_ctx, crate::hook::eject_cleanly);
+        gameplay::set_menu_open(config::global().read().menu_open);
     }
 
     fn before_wnd_proc(

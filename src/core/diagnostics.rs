@@ -1,33 +1,56 @@
+use crate::core::constants::{DIAGNOSTICS_LOG_FILE, LOGS_SUBDIR, SETTINGS_DIR};
 use parking_lot::Mutex;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-pub fn record(channel: usize, message: impl FnOnce() -> String) {
-    static CLOCKS: OnceLock<Mutex<[Option<Instant>; 4]>> = OnceLock::new();
+const MAX_LOG_BYTES: u64 = 256 * 1024;
+const RATE_LIMIT: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy)]
+#[repr(usize)]
+pub enum DiagChannel {
+    ThirdPerson = 0,
+    Pose = 1,
+    WeaponVisual = 2,
+    ShotTrace = 3,
+}
+
+const CHANNEL_COUNT: usize = 4;
+
+pub fn record(channel: DiagChannel, message: impl FnOnce() -> String) {
+    static CLOCKS: OnceLock<Mutex<[Option<Instant>; CHANNEL_COUNT]>> = OnceLock::new();
+    let idx = channel as usize;
     let mut clocks = CLOCKS
-        .get_or_init(|| Mutex::new([None, None, None, None]))
+        .get_or_init(|| Mutex::new([None; CHANNEL_COUNT]))
         .lock();
     let now = Instant::now();
-    if clocks[channel].is_some_and(|previous| now.duration_since(previous) < Duration::from_secs(1))
-    {
+    if clocks[idx].is_some_and(|previous| now.duration_since(previous) < RATE_LIMIT) {
         return;
     }
-    clocks[channel] = Some(now);
+    clocks[idx] = Some(now);
     drop(clocks);
+
     let Ok(appdata) = std::env::var("APPDATA") else {
         return;
     };
-    let directory = std::path::PathBuf::from(appdata).join("pg3d-internal");
+    let directory = std::path::PathBuf::from(appdata)
+        .join(SETTINGS_DIR)
+        .join(LOGS_SUBDIR);
     if fs::create_dir_all(&directory).is_err() {
         return;
     }
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(directory.join("diagnostics.log"))
-    {
-        let _ = writeln!(file, "r10 {}", message());
+    let path = directory.join(DIAGNOSTICS_LOG_FILE);
+    let truncate = fs::metadata(&path).is_ok_and(|meta| meta.len() >= MAX_LOG_BYTES);
+    let mut options = OpenOptions::new();
+    options.create(true).write(true);
+    if truncate {
+        options.truncate(true);
+    } else {
+        options.append(true);
+    }
+    if let Ok(mut file) = options.open(&path) {
+        let _ = writeln!(file, "{}", message());
     }
 }

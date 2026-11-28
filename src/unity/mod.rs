@@ -5,7 +5,7 @@ mod vector;
 
 pub use matrix::Mat4;
 pub use quaternion::Quat;
-pub use types::{Ray, Vec2};
+pub use types::{Bounds, Ray, Vec2};
 pub use vector::Vec3;
 
 #[cfg(test)]

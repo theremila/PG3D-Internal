@@ -4,14 +4,29 @@ use crate::il2cpp::{Il2CppApi, Image, Method};
 
 pub struct WeaponSdk {
     pub update_ptr: Option<*mut c_void>,
+    category_nabor: Option<usize>,
     bazooka: Option<usize>,
     rocket_num: Option<usize>,
 
     pub rocket_update_ptr: Option<*mut c_void>,
+    pub rocket_fixed_update_ptr: Option<*mut c_void>,
     rocket_settings_off: Option<usize>,
     rocket_weapon_off: Option<usize>,
+    rocket_owner_off: Option<usize>,
+    rocket_pending_force_off: Option<usize>,
+    rocket_get_rigidbody: Option<Method>,
+    rocket_settings_get_force: Option<Method>,
     rocket_start_force_off: Option<usize>,
     rocket_use_gravity_off: Option<usize>,
+
+    // Damage & Wall Penetration
+    weapon_get_damage: Option<Method>,
+    bullet_breakout_off: Option<usize>,
+    bullet_super_breakout_off: Option<usize>,
+    railgun_off: Option<usize>,
+    railgun_stop_at_wall_off: Option<usize>,
+    is_hs_increased_off: Option<usize>,
+    hs_increased_mult_off: Option<usize>,
 
     // Spread & Recoil
     first_shot_scatter: Option<usize>,
@@ -33,7 +48,6 @@ pub struct WeaponSdk {
     scope_movement_speed: Option<usize>,
     charge_time: Option<usize>,
     is_charging: Option<usize>,
-    shot_interval: Option<Method>,
     all_renderers: Option<Method>,
     slowdown_charge_time: Option<usize>,
     is_unlimited_ammo: Option<usize>,
@@ -83,6 +97,8 @@ mod fire;
 mod modifiers;
 mod rendering;
 
+pub use crate::core::damage::WeaponDamageProfile;
+
 impl WeaponSdk {
     pub fn resolve(api: &Il2CppApi, game_image: Image) -> Option<Self> {
         let cls = api.class_from_name(game_image, "", "WeaponSounds")?;
@@ -95,23 +111,49 @@ impl WeaponSdk {
         let rocket_update_ptr = rocket_cls
             .and_then(|c| api.method_from_name(c, "Update", 0))
             .and_then(|m| api.method_pointer(m));
+        let rocket_fixed_update_ptr = rocket_cls
+            .and_then(|c| api.method_from_name(c, "FixedUpdate", 0))
+            .and_then(|m| api.method_pointer(m));
         let rocket_settings_off =
             rocket_cls.and_then(|c| api.field_offset_by_type(c, "RocketSettings"));
+        let rocket_owner_off = rocket_cls
+            .and_then(|c| api.field_offset(c, "且丒丂丟不专丛丂三"))
+            .or_else(|| rocket_cls.and_then(|c| api.field_offset_by_type(c, "Player_move_c")));
+        let rocket_pending_force_off =
+            rocket_cls.and_then(|c| api.field_offset(c, "丁与丟丄丐万且不上"));
+        let rocket_get_rigidbody =
+            rocket_cls.and_then(|c| api.method_from_name(c, "丑丐丏三丕丑丆丙丙", 0));
 
         let settings_cls = api.class_from_name(game_image, "", "RocketSettings");
+        let rocket_settings_get_force =
+            settings_cls.and_then(|c| api.method_from_name(c, "丂丂下丝丂丅丁丘万", 0));
         let rocket_start_force_off = settings_cls.and_then(|c| api.field_offset(c, "startForce"));
         let rocket_use_gravity_off = settings_cls.and_then(|c| api.field_offset(c, "useGravity"));
+        let weapon_get_damage = api.method_from_name(cls, "丞丌丘丙丅丝丑丑丙", 3);
 
         Some(Self {
             update_ptr,
+            category_nabor: off("categoryNabor"),
             bazooka: off("bazooka"),
             rocket_num: off("rocketNum"),
             rocket_update_ptr,
+            rocket_fixed_update_ptr,
             rocket_settings_off,
             rocket_weapon_off: rocket_cls
                 .and_then(|cls| api.field_offset_by_type(cls, "WeaponSounds")),
+            rocket_owner_off,
+            rocket_pending_force_off,
+            rocket_get_rigidbody,
+            rocket_settings_get_force,
             rocket_start_force_off,
             rocket_use_gravity_off,
+            weapon_get_damage,
+            bullet_breakout_off: off("bulletBreakout"),
+            bullet_super_breakout_off: off("bulletSuperBreakout"),
+            railgun_off: off("railgun"),
+            railgun_stop_at_wall_off: off("railgunStopAtWall"),
+            is_hs_increased_off: off("isHeadshotDamageIncreased"),
+            hs_increased_mult_off: off("increasedHeadshotDamageMultiplier"),
             first_shot_scatter: off("firstShotScatter"),
             first_shot_scatter_zoom: off("firstShotScatterZoom"),
             enable_rocket_scatter: off("enableRocketScatter"),
@@ -130,7 +172,6 @@ impl WeaponSdk {
             charge_time: off("chargeTime"),
             is_charging: off("isCharging"),
             all_renderers: api.method_from_name(cls, "业且下丈丕丕丈不业", 0),
-            shot_interval: api.method_from_name(cls, "业丑七业丙且丞丕一", 0),
             slowdown_charge_time: off("SlowdownChargeTime"),
             is_unlimited_ammo: off("isUnlimitedAmmo"),
             first_kill_critical: off("firstKillCritical"),
