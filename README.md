@@ -52,6 +52,20 @@ Put the [`lancet`](https://github.com/theremila/Lancet) binary in the project ro
 ./inject.sh
 ```
 
+## Development
+
+```sh
+./scripts/test.sh aim
+./scripts/check.sh
+python3 scripts/sdk_reference.py
+```
+
+Tests are grouped under `tests/<subsystem>`. Generated SDK headers cover the full
+Cpp2IL dump in [PG3D-SDK](https://github.com/theremila/PG3D-SDK).
+Clone it beside this project, or set `PG3D_SDK_REPO` to its location.
+The full check requires a matching local dump; see [SDK setup](docs/porting.md#local-dump-setup).
+See [architecture](docs/architecture.md) for module and test ownership.
+
 ## License
 
 [MIT License](LICENSE)

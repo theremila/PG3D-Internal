@@ -1,59 +1,82 @@
 # Architecture
 
-The composition layer is `hook`. Dependencies point downward:
+`hook` composes the running system. Dependencies point downward:
 
 ```text
 hook -> features -> ui -> game -> sdk -> il2cpp -> memory
-                              \                  
-                               -> core / unity
+                              -> core / unity
 ```
 
-The arrows describe the allowed direction, not a requirement to depend on every
-intermediate layer. `tests/architecture.rs` rejects upward crate dependencies.
-`ui` receives its unload action as a callback; it releases the config lock before
-calling it. Features publish aim intent and consume snapshots through `game`,
-without importing hooks.
+Layers may skip intermediate layers. `tests/architecture/suite.rs` checks upward
+crate dependencies. `ui` receives unloading as a callback and releases the config
+lock before calling it. Features consume snapshots and publish intent through
+`game`, without importing hooks.
 
-## Modules
+## Source ownership
 
-- `hook/gameplay`: installation and original callbacks, player updates, movement,
-  weapon updates, raycasts, camera/animation callbacks, temporary aim camera pose.
-- `game/commands.rs`: synchronized render-thread intent for game-thread consumers.
-- `game/snapshots.rs`: synchronized entity snapshots; game hooks write, render
-  consumers read. `state.rs` owns tracking and snapshot construction.
-- `features/third_person`: a phase coordinator, scene discovery, visibility and
-  restoration, locomotion sampling, pose offsets, weapon rendering, camera orbit,
-  and diagnostics. Scene discovery returns one frame-local `Scene`.
-- `sdk/player`, `sdk/unity`, `sdk/weapon`: immutable resolved bindings and operations
-  grouped by capability. Native signatures and field resolution stay in their
-  module's `mod.rs`; leaf modules implement operations against those bindings.
-- `sdk/weapon_visual`: draw submission and retained visual resources. `DrawContext`
-  carries the socket mapping, camera, and light-probe anchor. Features cannot
-  mutate the GC-handle maps inside `VisualResources`.
-- `unity`: vectors, quaternions, matrices, ABI value types, and pure math tests.
-- `core/config`: schemas grouped by feature, shared settings root, and persistence. The existing
-  JSON contract and default values are preserved.
+| Directory | Responsibility |
+| --- | --- |
+| `src/core` | Pure policies, settings schemas and persistence |
+| `src/unity` | ABI value types and math |
+| `src/il2cpp` | Metadata lookup, exact overload resolution and invocation |
+| `src/sdk` | Immutable bindings and game operations grouped by capability |
+| `src/game` | Entity registries, snapshots and synchronized commands |
+| `src/features` | Feature behavior and render consumers |
+| `src/ui/menu` | One module per tab; automation has its own settings component |
+| `src/hook/gameplay` | Hook installation, original callbacks and phase coordination |
 
-## Thread and resource contracts
+Aim settings separate shared types, individual profiles and profile selection in
+`core/config/aim`. Thirdperson separates scene discovery, visibility/restoration,
+native animation context, visual pose, weapon rendering and camera orbit.
 
-Resolved metadata is shared read-only. Unity object invocations, mesh baking,
-pose mutation, and resource retirement require the game thread. A `Scene` contains
-borrowed identities valid for its current update; it does not root native objects.
-The render thread consumes snapshots and publishes commands through `RwLock`s.
+Unity calls, mesh baking and resource retirement run on the game thread. The
+render thread consumes owned snapshots and publishes commands through locks.
+`Scene` borrows identities for its current update; it does not root objects.
+`ThirdPerson` owns retained visual resources and clears them on model replacement,
+weapon changes and disable. `Drop` must not call Unity from an arbitrary thread.
 
-`ThirdPerson` owns `VisualResources` for its current model and equipped weapon.
-It explicitly clears retained meshes and property blocks on model replacement,
-weapon changes, and disabling thirdperson. Clearing destroys native resources and
-releases GC handles. `Drop` must not invoke Unity from an arbitrary teardown thread.
-Native hook removal and live-game teardown still need runtime validation.
+Snapshots and thirdperson drawing run in the main camera's PreCull callback after
+its final orbit transform. Native animation receives a scoped FPS/TPS override
+only for the matching local control during the animation wrapper's LateUpdate.
+The real camera mode and remote players are unchanged. Temporary view rotation
+is restored before rendering; native solvers own their pitch limits and smoothing.
 
-## Verification
+## Tests and tools
 
-Run `./scripts/check.sh` from any directory. It runs formatting, portable behavior
-and dependency tests, Clippy with warnings denied, and the Windows release build.
-It requires Rust and `cargo-xwin`. The portable suites use the actual source modules
-and do not require Unity or Windows.
+All tests live under `tests/<subsystem>/`. A `suite.rs` imports production modules
+for portable behavior tests. `*_fixture.rs` runs an SDK adapter against a small
+host fixture. Unit test bodies are kept outside `src`; explicit `#[cfg(test)]`
+paths retain access to private module invariants without adding public test APIs.
 
-The suites cannot verify hook ordering in the running game, GPU rendering, or
-native object lifetimes during scene transitions. Smoke-test DLL injection,
-thirdperson toggling, weapon switching, and normal shooting after native changes.
+- `tests/aim`, `automation`, `movement`, `visuals`, `math`, `world`: behavior and SDK fixtures.
+- `tests/config`: serde compatibility and round trips in a standalone Cargo package.
+- `tests/sdk`: native signature resolution fixtures.
+- `tests/architecture`: dependency boundaries.
+- `tests/tooling`: reference generator and compatibility checks.
+
+Run `./scripts/test.sh` for all suites, or pass one subsystem such as `aim`,
+`automation` or `tooling`. `fixtures` selects SDK fixtures; `combat` remains an
+alias for `aim`. `./scripts/check.sh` additionally checks formatting, SDK binary
+revision and declarations, generated references, Clippy and the Windows release
+build. Portable tests require Rust and Python; the release build uses cargo-xwin.
+The full check also requires the matching `PG3D-SDK` checkout; see
+[SDK setup](porting.md#local-dump-setup) before running it on a fresh clone.
+
+The host suites do not prove live hook ordering, rendering, object lifetimes or
+server-side reward credit. Native behavior still requires a runtime smoke test.
+
+## SDK references
+
+Game metadata and its generator live in the separate
+[PG3D-SDK](https://github.com/theremila/PG3D-SDK) repository. Its `dump/DiffableCs`
+contains published declarations; `references/index.h` indexes the complete C++17
+metadata references. Headers are not native wrappers or object layouts and are
+never linked into this DLL. Field initializer values are omitted from both forms.
+
+Clone it beside this project, or set `PG3D_SDK_REPO` to another checkout.
+`python3 scripts/sdk_reference.py` delegates generation/checking to that repository.
+Application binding contracts and expected binary hashes stay in `scripts/sdk_tools`;
+compatibility checking rejects a metadata revision different from the application's.
+
+See [porting.md](porting.md) for native evidence and version updates, and
+[ui-flow.md](ui-flow.md) for Auto Play's game UI paths.

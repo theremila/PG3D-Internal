@@ -1,0 +1,131 @@
+# Porting the SDK
+
+Start with [PG3D-SDK's reference index](https://github.com/theremila/PG3D-SDK/blob/main/references/index.h). Each header retains managed declarations, owners, attributes, source lines and field offsets from the matching game revision. These are C++17 metadata descriptors, not native object layouts or callable wrappers. A declaration match does not prove equivalent gameplay behavior.
+
+## Local dump setup
+
+The dump, references and generation tools live in their own repository:
+
+```sh
+git clone https://github.com/theremila/PG3D-SDK.git ../PG3D-SDK
+./scripts/check.sh
+```
+
+For a different location, set `PG3D_SDK_REPO` to that checkout (relative paths are
+resolved against this project's root). Portable tests and the DLL build do not
+need the metadata checkout. The full check validates application contracts against
+its `dump/DiffableCs` and delegates reference verification to its generator.
+
+The metadata repository's `revision.json` must match this application's expected
+hashes in `scripts/sdk_tools/revision.json`. Update the separate repository using
+its import/generation scripts. Published declarations omit field initializer values;
+original raw dumps remain local and untracked. See the metadata repository's README
+for import commands.
+
+## Boundaries and ABI
+
+- `il2cpp` owns metadata, reflection, invocation and GC handles. `sdk` owns game/Unity bindings. Hooks own scheduling and configuration. UI consumes owned snapshots and never dereferences managed objects.
+- All managed invocations and scene-object reads happen on Unity's main thread. A successful `thread_attach` does not make Unity methods safe on a render thread.
+- `Object`, `Class`, `Method`, and `Field` are borrowed pointers, not Rust references. Resolve immutable metadata once. Fetch scene instances afresh; retain a managed object across callbacks only with a GC handle and release it during teardown. Unity objects can be destroyed even while their managed wrapper survives.
+- `api.invoke` passes reference arguments directly as object pointers. Value arguments are pointers to their exact managed payload; `ref`/`out` require the correct level of indirection. Static calls use a null receiver. `invoke_checked` reports exceptions, not completion of asynchronous UI/network work.
+- Hook function signatures are the native ABI, not the C# signature. Check injected methods, hidden return buffers, value layouts, trailing MethodInfo and generic sharing against the actual binary. Never guess a bool, float, enum or struct argument from arity alone.
+- Prefer parameter-checked `method_with_signature`. Existing name/arity-only bindings remain legacy and must be checked against the listed overloads. The current helper enumerates overloads and parent classes and matches parameter types. It does not validate return type or staticness; the verified contracts cover those declarations separately.
+- `Option` means unavailable: skip the feature and report its status. Do not substitute guessed offsets or assume an optional invocation succeeded. Some older SDK modules still have fallback offsets; review those explicitly on every update.
+
+## Updating the game version
+
+1. Record hashes of `GameAssembly.dll` and `global-metadata.dat`; import the matching Cpp2IL declarations into the separate `PG3D-SDK` repository.
+2. Run `python3 scripts/sdk_reference.py`. Open `PG3D-SDK/references/index.h` to locate the assembly and header. Inspect declaring types, static/instance modifiers, return types and all parameter types for each changed binding. The generated declaration source line and dump location let you navigate both ends.
+3. For renamed symbols, use declaring-class shape, field types, call graph and distinctive constants to recover the behavior. Update the source resolver and repeat native analysis; an old RVA is evidence only and must never become a fallback address.
+4. Resolve fields by metadata name and exact type. A first match by field type can be ambiguous. Confirm the owning instance and its lifecycle in the live game.
+5. Run `bash scripts/check.sh`, including the generated-reference check. Test runtime behavior separately: compilation and pure tests cannot verify that a renamed game method still performs the intended action.
+6. Verify ordinary modes and Battle Royale, scene unload, reconnect/kick, config reload, feature disable, and hook teardown. Never use raw pointers remembered from a previous scene.
+
+## Verified scope calculations
+
+Static analysis of GameAssembly SHA-256 `cad26155732b1b4226462a0bb81ab2f73485e42cca0346d8a70369aac5c48644`:
+
+- `BaseCamera::丛丟上东丕丁丄丑丐() -> float`, RVA `0x912A20`, returns base sensitivity times the scope factor. `丁丕丟万丞丑丏七丘() -> float`, RVA `0x9121F0`, returns the factor, including the active weapon override. The hook divides out that factor only for the local camera; it never changes weapon settings.
+- `WeaponSounds.scopeMovementSpeed` drives scope drift; it is not walking speed.
+
+## Automation lifecycle
+
+Auto Play uses distinct mode selection, map selection, search, results exit, lobby opening and recovery steps. Map labels come from the selected mode’s native map-model list, using virtual dispatch for localized names. Uninitialized or pooled tabs do not discard the catalog; it refreshes while the configuration menu is open. Selection calls `GMHMapTab.OnClick`; there is no assumption that a map number is a scene ID or an array index. Tournament selects Random Mode + Map through its own selector, then uses the active GMHCustomViewTournament.U_ToBattle handler. Its custom view does not populate GMHMainView’s classic selected-mode model; readiness must use the active custom view rather than requiring that model. Names are localized and can change with game language; an unavailable saved name stops search rather than silently choosing another map. The old numeric `play_map` config is intentionally ignored; select a named map once after migration.
+
+The initial action has no artificial wait. Failed operations and asynchronous requests have retry/watchdog intervals to avoid issuing matchmaking commands every frame. Failure callbacks are associated with the current connection and cleared before each fresh search; a visible shared reconnect panel alone never triggers cancellation. Native input callbacks can occur several times per rendered frame; the dispatcher processes each Unity frame once and suppresses recursive invocation.
+
+After a respawn request, cursor restoration waits for a hidden respawn window and a live local-player update. It writes Unity lock/visibility after local-player Update and updates saved menu state. A later player update must still observe the lock before restoration is acknowledged. It never borrows a CursorLocker: native analysis shows SetState overwrites that locker's previous-state snapshot and Release restores it. Leaving a match cancels the pending restore. This prevents the old five-frame window from expiring before respawn actually completes; runtime validation of the game's cursor ownership remains necessary.
+
+## Respawn input context
+
+A null RespawnWindow singleton means hidden (`Some(false)`); missing bindings and
+failed invocations remain unknown (`None`). Context 14 is Interface. The restore
+path requeues the previous gameplay context and flushes action maps rather than
+rewriting the enum field. The production SDK fixture covers null/hidden/error
+states. Verify cursor ownership and mouse rotation during a real respawn.
+
+## Auto Play: persistent menu objects are not connection state
+
+Scene classification prioritizes a confirmed match over a still-active hub/lobby object. A visible connection panel without a matching failure callback is treated as Connecting, where no matchmaking command is issued. Opening the mod menu during either state does not select game modes or open the hub. This prevents the search watchdog from starting another connection over an already loaded match.
+
+The NetworkStartTable controller is shared with the pre-match briefing. Leaving requires a visible finished root, a hidden `startInterfacePanel`, and an active standard/siege/dungeon end panel. A briefing or an unknown panel state never authorizes leaving. Auto Play transition events bypass per-frame diagnostic throttling so Mode/Map/Start are all recorded instead of losing the latter two inside the two-second throttle window.
+
+## Additional action and world modules
+
+`actions.rs` binds only the native zoom handler for Auto Scope. Quick Reload/Swap and their animation-state handles were removed. Hook unload still requests Auto Scope cleanup through the native-input main-thread callback; a worker waits for acknowledgement and defers ejection if the callback is unavailable.
+
+`world.rs` binds PetEngine, TurretControllerScene, TurretController, BonusPickup and PickUpObject Update hooks. Observations store owned positions/velocities/health/path/name data, not dereferenceable managed pointers. A bounded 512-row registry expires unseen data after 300ms for rendering. No scene scan is added. Nonhuman targets use their aim collider center when exposed; unavailable current health is not rendered as a fabricated full bar. PickUpObject covers BR loot and inherited pickup objects.
+
+`navigation.rs` uses actual category views and mode tabs. The relevant live menu exposed category mode IDs `[39]`, `[1,2,4,3,5,7,6]`, `[21]`, `[22]`, `[27]`, `[20]`, `[30]`, `[25]`; its selected model was null on the category screen. All eight category views referenced the models in that list. GMH IDs must not be confused with gameplay IDs: Deathmatch is menu 2/gameplay 0, Team Fight menu 1/gameplay 2, Tournament menu 39/gameplay Competition 35. A cached selected model without an active selector/custom view never authorizes Battle. Category selection uses the normal view callback so game locking and reward checks remain in its control. Tournament requires the loaded custom view to be exactly GMHCustomViewTournament before U_ToBattle; Classic requires an active enabled UIButton and calls its OnClick. Unsupported/unavailable mode paths stop instead of launching another mode.
+
+Prediction now solves the earliest bounded ballistic intercept including gravity and a capped 350ms acceleration horizon, with later motion at the resulting velocity. A forward-integrated projectile regression checks the result. Unknown/unreachable solutions return the raw point instead of manufacturing a hit. Nominal weapon damage is not guaranteed actual server damage; defensive modifiers and wall attenuation still affect shot estimates.
+
+## Match result processing
+
+`HandleContinue_GoToLobbyButton` exits to the lobby directly; it does not wait for
+reward processing. `ResultsSdk` observes rewardFullScreenButton, OkNoAdsButton,
+the current RewardWindowBase and final Continue_GoToLobbyButton. It advances only
+through visible enabled UI controls. Hidden reward UI plus enabled Continue is
+the exit condition; missing observations never authorize exit. Validate both the
+result sequence and credited XP/keys after game updates.
+
+`TournamentResultsView._continueButton` is a UIButton component, distinct from
+NetworkStartTableNGUIController.Continue_GoToLobbyButton. Clicking it advances
+Tournament reward presentation; it must never be replaced with direct lobby exit.
+Scope hook installation is logged separately from value compensation. An enabled
+setting alone does not establish that its native hook was installed.
+
+Tournament result handling prioritizes reward acceptance and advancement over its own Continue button. An active reward window keeps result processing active after end panels hide. Unknown reward-window visibility blocks navigation.
+
+Progression screens are layered. `UniversalRewardView` is the foreground claim dialog; Progress Reward is its localized title `UniversalRewardView_Title_ProgressRoad`, not the underlying ProgressRoadView. The modal's own collectButton visibility gates `U_CollectButtonPressed()`. No component type or language-specific caption is required for this handler.
+
+The room table after rewards is not a request to replay the current room. Only after observing results or the progression-reward flow in the current room, and with `finishedInterface == false` and `startInterfacePanel == true`, Auto Play waits for reward/progression overlays to close, then invokes the table's normal Quit/lobby handler `HandleContinue_GoToLobbyButton`. Only after the lobby appears does it prepare a new search.
+
+The result-exit marker survives reward/progression screens, but is cleared on lobby, hub, or disabling Auto Play. A fresh match table or reconnect without observed results never authorizes Quit.
+
+After a claim modal closes, active `ProgressRoadPointInfoView` advances through its normal `Hide()` callback. Once native animation is finished and `get_AnimatedProgress() >= get_TargetedViewProgress()`, `ProgressRoadView.U_Back()` completes the road. Unknown modal/progress state blocks underlying navigation.
+
+Reloading at a progression reward page restores the pending result-exit marker from that observed reward flow. A bare fresh-match table still never authorizes Quit.
+
+## Auto Play binary revision
+
+Automation bindings were ported against GameAssembly SHA-256 `c0ff64bee5f9b12f5005e964b020f438c1dbf4266b0bdaf4a676c20ae1bd4eac` (2026-11-30). The preceding `cad26155…` dump contains obsolete obfuscated singleton, hub model, input and reward symbols. Do not reuse their names or RVAs for this revision. The mode-hub enum values and serialized UI field names were checked against the fresh dump; this does not establish runtime correctness. The following section records the subsequent player and weapon port.
+
+## Player and weapon revision (2026-11-30)
+
+The non-automation SDK now targets the same `c0ff64be…` binary as Auto Play. `scripts/sdk_tools/contracts.json` records exact declaring files and full managed declarations for the recovered view, animation, damage, renderer, projectile and scope methods. `scripts/check_sdk_compatibility.py` checks these contracts, obsolete obfuscated literals and installed binary hashes before the build. These checks detect stale bindings; they do not prove gameplay or animation behavior.
+
+Native recovery evidence for this revision:
+
+- `FirstPersonControlSharp.丏万丂丁丈东丙丞万` at `0xA61260` compares the camera-mode field at `+0x38` with FPS (`1`). `万专上丕业丅万丌丑` at `0xA5B050` compares the same field with TPS (`2`). The existing animation-only hook scope remains unchanged.
+- `Player_move_c.丒丞丛丗丅丙丆丝丈` at `0x20331B0` dispatches between the normal equipped-weapon getter and the mech-weapon getter using native mech-state flags. `WeaponSounds.丄丏丄丕且不丅丄一` returns the renderer array used by thirdperson.
+- `Player_move_c.丟丟丁专丄丁丕三丈` at `0x207A4E0` computes a mode-dependent physics mask. Native aiming/raycast routines at `0x1FF85A0`, `0x200DCC0` and `0x20491C0` call it. A missing mask causes our visibility trace to reject queries, which disables visibility-filtered targeting.
+- Native incoming damage at `0x2061230` checks `与丟世丑专一丞丗上` (`0x2016380`) before continuing. This getter reads the player's protection flag and the shared protection setting. The separate temporary protection field remains metadata-resolved at `+0xC19`.
+- `RocketSettings.世上丏丁专专丅万一` at `0x22068E0` calculates launch force from `startForce` (`+0x64`) with weapon overrides and modifiers. The other zero-argument float getter at `0x2206BD0` reads `lifeTime` (`+0x5C`); matching return type alone would select the wrong calculation.
+- `BaseCamera.上丛丕且且丅丅世丕` at `0x9288C0` multiplies base sensitivity by the scope factor. `丙丄不丌丏丏丑三世` at `0x928ED0` calculates that factor, including weapon overrides.
+
+SDK initialization logs whether view rotation, visibility mask, protection, firing input, animation, weapon rendering, network angles, damage and projectile bindings resolved. These are resolution checks, not claims that a match has been tested. `GameObject.GetComponent(System.Type)` now selects its exact overload for firing input.
+
+Generated SDK references omit field initializer values: declarations and storage
+offsets are sufficient for binding work, while opaque embedded constants may
+contain material that should not be republished. Enum values remain available.
