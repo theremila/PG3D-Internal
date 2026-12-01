@@ -82,3 +82,27 @@ impl Il2CppApi {
         if ptr.is_null() { None } else { Some(ptr) }
     }
 }
+
+impl Il2CppApi {
+    pub fn nested_class(&self, parent: Class, name: &str) -> Option<Class> {
+        let module = memory::get_module_handle("GameAssembly.dll")?;
+        let next: unsafe extern "C" fn(Class, *mut *mut c_void) -> Class = unsafe {
+            transmute(memory::get_proc_address(
+                module,
+                "il2cpp_class_get_nested_types",
+            )?)
+        };
+        let class_name: unsafe extern "C" fn(Class) -> *const i8 =
+            unsafe { transmute(memory::get_proc_address(module, "il2cpp_class_get_name")?) };
+        let mut iter = ptr::null_mut();
+        loop {
+            let class = unsafe { next(parent, &mut iter) };
+            if class.is_null() {
+                return None;
+            }
+            if unsafe { memory::read_cstr(class_name(class)) }.as_deref() == Some(name) {
+                return Some(class);
+            }
+        }
+    }
+}

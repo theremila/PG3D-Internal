@@ -116,6 +116,30 @@ pub fn meets_min_damage(damage: Option<f32>, min_damage: f32, effective_hp: f32)
     damage.is_some_and(|damage| damage.is_finite() && damage > 0.0 && damage + 0.0001 >= required)
 }
 
+/// Count a second shot only for a known two-shot kill with an available simultaneous pair.
+pub fn planned_shot_damage(
+    damage: Option<f32>,
+    effective_hp: f32,
+    pair_available: bool,
+) -> Option<f32> {
+    damage.map(|single| {
+        let pair = single * 2.0;
+        if pair_available
+            && single.is_finite()
+            && single > 0.0
+            && pair.is_finite()
+            && effective_hp.is_finite()
+            && effective_hp >= 1.0
+            && single < effective_hp
+            && pair >= effective_hp
+        {
+            pair
+        } else {
+            single
+        }
+    })
+}
+
 /// Keep the configured threshold if an enabled hitbox can reach it. Otherwise
 /// use the mean nominal damage of the enabled hitboxes for this weapon/target.
 /// Unknown damage never lowers the threshold; lethal-health handling stays separate.

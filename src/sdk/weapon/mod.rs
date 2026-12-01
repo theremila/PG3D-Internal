@@ -4,6 +4,9 @@ use crate::il2cpp::{Il2CppApi, Image, Method};
 
 pub struct WeaponSdk {
     pub update_ptr: Option<*mut c_void>,
+    pub rocket_pair: Option<rocket_pair::RocketPairBindings>,
+    pub continuous_emission_ptr: Option<*mut c_void>,
+    pub emission_ptrs: [Option<*mut c_void>; double_tap::EMISSION_COUNT],
     category_nabor: Option<usize>,
     bazooka: Option<usize>,
     rocket_num: Option<usize>,
@@ -94,11 +97,14 @@ unsafe impl Sync for WeaponSdk {}
 
 mod ballistics;
 mod bindings;
+mod double_tap;
 mod fire;
 mod modifiers;
 mod rendering;
+pub mod rocket_pair;
 
 pub use crate::core::damage::WeaponDamageProfile;
+pub use double_tap::EMISSION_COUNT;
 
 impl WeaponSdk {
     pub fn resolve(api: &Il2CppApi, game_image: Image) -> Option<Self> {
@@ -133,6 +139,12 @@ impl WeaponSdk {
         let weapon_get_damage = api.method_from_name(cls, "东丂东丗丟丝丈与专", 3);
 
         let sdk = Self {
+            continuous_emission_ptr: api
+                .class_from_name(game_image, "", "Player_move_c")
+                .and_then(|class| api.method_with_signature(class, "丂丙不丌丝丒不丞丒", &[]))
+                .and_then(|method| api.method_pointer(method)),
+            rocket_pair: rocket_pair::RocketPairBindings::resolve(api, game_image),
+            emission_ptrs: double_tap::resolve_emissions(api, game_image),
             update_ptr,
             category_nabor: off("categoryNabor"),
             bazooka: off("bazooka"),

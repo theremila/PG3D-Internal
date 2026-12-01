@@ -163,6 +163,7 @@ fn render_aim_profile_controls(ui: &Ui, profile: &mut AimProfile) {
 
     if profile.is_rage() {
         ui.checkbox("Auto-Wall", &mut profile.auto_wall);
+        ui.checkbox("Two-Shot Kill", &mut profile.two_shot_kill);
         ui.slider_config("Min Damage", RAGE_MIN_DAMAGE_MIN, RAGE_MIN_DAMAGE_MAX)
             .display_format("%.0f HP")
             .build(&mut profile.min_damage);

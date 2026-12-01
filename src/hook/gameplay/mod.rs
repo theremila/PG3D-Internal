@@ -29,6 +29,10 @@ type FnShootRocket = unsafe extern "C" fn(
     *const c_void,
     *const c_void,
 );
+type FnMoveNext = unsafe extern "C" fn(Object, *const c_void) -> bool;
+type FnEmission = unsafe extern "C" fn(Object, Object, *const c_void);
+const EMISSION_COUNT: usize = crate::sdk::weapon::EMISSION_COUNT;
+
 type FnWeaponUpdate = unsafe extern "C" fn(Object, *const c_void);
 type FnRocketUpdate = unsafe extern "C" fn(Object, *const c_void);
 
@@ -66,6 +70,9 @@ struct HookState {
     player_update_orig: FnPlayerUpdate,
     player_fixed_update_orig: Option<FnPlayerUpdate>,
     shoot_rocket_orig: Option<FnShootRocket>,
+    rocket_pair_original: Option<FnMoveNext>,
+    continuous_emission_original: Option<FnPlayerUpdate>,
+    emission_originals: [Option<FnEmission>; EMISSION_COUNT],
     synch_serialize_orig: Option<FnSynchSerialize>,
     weapon_update_orig: Option<FnWeaponUpdate>,
     rocket_update_orig: Option<FnRocketUpdate>,
@@ -129,6 +136,7 @@ impl Drop for CallGuard {
 mod actions;
 mod automation;
 mod connection;
+mod double_tap;
 mod input_block;
 mod install;
 mod movement;

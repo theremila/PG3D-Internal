@@ -10,7 +10,7 @@ use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::{
 
 use crate::core::config::{AimKey, Config, HitboxKind};
 use crate::core::constants::colors;
-use crate::core::damage::{RageScore, accepts_rage_hit};
+use crate::core::damage::{RageScore, accepts_rage_hit, planned_shot_damage};
 use crate::game::commands;
 use crate::game::prediction;
 use crate::game::snapshots;
@@ -122,11 +122,16 @@ impl Aimbot {
                 let Some(sample) = player.hitboxes[rank] else {
                     continue;
                 };
+                let shot_damage = planned_shot_damage(
+                    sample.estimated_damage,
+                    effective_hp,
+                    aim.two_shot_kill && cfg.weapon.double_tap && snap.double_tap_available,
+                );
                 if is_rage {
                     if !accepts_rage_hit(
                         aim.auto_wall,
                         sample.visible,
-                        sample.estimated_damage,
+                        shot_damage,
                         min_damage,
                         effective_hp,
                     ) {
@@ -155,7 +160,7 @@ impl Aimbot {
 
                 let score = RageScore::new(
                     sample.visible,
-                    sample.estimated_damage.unwrap_or(0.0),
+                    shot_damage.unwrap_or(0.0),
                     effective_hp,
                     rank,
                     angle_deg,

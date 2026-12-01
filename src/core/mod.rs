@@ -19,3 +19,5 @@ pub mod animation_context;
 pub mod progression;
 
 pub mod map_catalog;
+
+pub mod double_tap;

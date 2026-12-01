@@ -96,5 +96,117 @@
     "dump": "Assembly-CSharp/BaseCamera.cs",
     "member": "丙丄不丌丏丏丑三世",
     "declaration": "internal float 丙丄不丌丏丏丑三世() { }"
+  },
+  {
+    "role": "double_tap_emission_0",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "与丁丄丝丂丒丐丘丘",
+    "declaration": "private void 与丁丄丝丂丒丐丘丘(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_1",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "下丂下丙下丏东丞上",
+    "declaration": "private void 下丂下丙下丏东丞上(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_2",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丛丏丂丞丏丗丂丂丆",
+    "declaration": "private void 丛丏丂丞丏丗丂丂丆(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_3",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丑不丂世七丟丁下世",
+    "declaration": "private void 丑不丂世七丟丁下世(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_4",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丙丘丕丝且丒丌且丐",
+    "declaration": "private void 丙丘丕丝且丒丌且丐(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_5",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丏丙丟丁丌丂万丅丗",
+    "declaration": "private void 丏丙丟丁丌丂万丅丗(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_emission_6",
+    "source": "src/sdk/weapon/double_tap.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "一万七丟世丛丘丑丗",
+    "declaration": "private void 一万七丟世丛丘丑丗(WeaponSounds 世世丈下丆丟丆业下) { }"
+  },
+  {
+    "role": "double_tap_rocket_iterator",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丈业丈丏丐丈丑与丈",
+    "declaration": "private sealed class 丈业丈丏丐丈丑与丈 : IEnumerator<Object>, IEnumerator, IDisposable"
+  },
+  {
+    "role": "double_tap_rocket_context_0",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "MoveNext",
+    "declaration": "private override bool MoveNext() { }"
+  },
+  {
+    "role": "double_tap_rocket_context_1",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "<>4__this",
+    "declaration": "public Player_move_c <>4__this; //Field offset: 0x20"
+  },
+  {
+    "role": "double_tap_rocket_context_2",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "<>1__state",
+    "declaration": "private int <>1__state; //Field offset: 0x10"
+  },
+  {
+    "role": "double_tap_rocket_context_3",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "<_curWeaponSounds>5__3",
+    "declaration": "private WeaponSounds <_curWeaponSounds>5__3; //Field offset: 0x38"
+  },
+  {
+    "role": "double_tap_rocket_setting_0",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "countInSeriaBazooka",
+    "declaration": "public int countInSeriaBazooka; //Field offset: 0x174"
+  },
+  {
+    "role": "double_tap_rocket_setting_1",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "stepTimeInSeriaBazooka",
+    "declaration": "public float stepTimeInSeriaBazooka; //Field offset: 0x154"
+  },
+  {
+    "role": "double_tap_rocket_setting_2",
+    "source": "src/sdk/weapon/rocket_pair.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "bazookaDelay",
+    "declaration": "public float bazookaDelay; //Field offset: 0x14C"
+  },
+  {
+    "role": "double_tap_continuous",
+    "source": "src/sdk/weapon/mod.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丂丙不丌丝丒不丞丒",
+    "declaration": "private void 丂丙不丌丝丒不丞丒() { }"
   }
 ]

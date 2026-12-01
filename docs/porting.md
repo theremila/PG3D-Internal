@@ -129,3 +129,57 @@ SDK initialization logs whether view rotation, visibility mask, protection, firi
 Generated SDK references omit field initializer values: declarations and storage
 offsets are sufficient for binding work, while opaque embedded constants may
 contain material that should not be republished. Enum values remain available.
+
+## Double Tap
+
+The old `isBurstShooting/countShootInBurst` override scheduled a burst rather than
+a simultaneous pair. The subsequent `isShotGun/countShots` override affected only
+ordinary bullet paths and excluded Prototype and other railguns. Both overrides
+have been removed.
+
+The current implementation hooks accepted native emissions, after input/cooldown
+selection, and calls the original trampoline twice in the same callback. The
+shared thread-local emission scope bounds duplication across nested paths; neither
+trampoline calls the detour again. Native weapon flags and pellet counts are not
+changed. The installed hooks are logged, and Aim checks enabled hook capabilities.
+
+Bindings for binary revision `c0ff64be…`:
+
+| Path | Player_move_c method | RVA |
+| --- | --- | --- |
+| Ordinary bullets | `与丁丄丝丂丒丐丘丘(WeaponSounds)` | `0x20121D0` |
+| Alternate bullets | `下丂下丙下丏东丞上(WeaponSounds)` | `0x2001070` |
+| Railgun / freezer | `丛丏丂丞丏丗丂丂丆(WeaponSounds)` | `0x205DC40` |
+| Shocker | `丑不丂世七丟丁下世(WeaponSounds)` | `0x202AD10` |
+| Charge orbital | `丙丘丕丝且丒丌且丐(WeaponSounds)` | `0x20583B0` |
+| Dash | `丏丙丟丁丌丂万丅丗(WeaponSounds)` | `0x201AA60` |
+| Snow storm | `一万七丟世丛丘丑丗(WeaponSounds)` | `0x1FC9370` |
+| Flamethrower | `丂丙不丌丝丒不丞丒()` | `0x1FD7360` |
+
+Rocket creation lives inside `丈业丈丏丐丈丑与丈.MoveNext`, RVA `0x20887E0`.
+Every native loop iteration creates a distinct rocket through the pooled factory
+at `0x2071990`, then assigns WeaponContainer/charge context, runs native setup and
+registers the rocket for launch. Calling the factory alone twice would leave the
+second object without those later steps; cloning a Rocket could also copy its
+PhotonView identity.
+
+The iterator hook preserves its first native prefire wait (state zero). During
+emission it temporarily doubles `countInSeriaBazooka`, zeros
+`stepTimeInSeriaBazooka` and `bazookaDelay`, and calls MoveNext once. Native branches
+at `0x2088A3D` and `0x20898FC` otherwise yield between constructions. A GC handle
+protects the weapon until its parameters are restored. Counts outside 1..=32 are
+left unchanged; a pair is bounded to 64 rockets. Existing multi-rocket series are
+doubled and emitted together, rather than preserving their original spacing.
+
+Only local, live-player attacks are modified. Menu opening, unloading or a weapon
+change can cancel a second synchronous emission. A pending initial rocket delay
+continues under native coroutine ownership.
+
+Aim's Two-Shot Kill option counts the pair only when Double Tap is enabled,
+the applicable hooks are enabled, target health is known, and two estimated hits
+are lethal while one is not. It does not recursively divide health or submit
+extra fire commands. Damage estimates still depend on native modifiers and server
+behavior. Host tests establish bounded dispatch, nested suppression, cancellation,
+unwind cleanup, resource restoration and configuration compatibility. Runtime
+verification must check actual hit credit and projectile launches; these tests do
+not establish compatibility with every weapon or a newly added emission path.

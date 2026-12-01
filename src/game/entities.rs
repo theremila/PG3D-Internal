@@ -42,6 +42,7 @@ pub struct EspSnapshot {
     pub cam_fov_deg: f32,
     pub weapon_category: Option<WeaponCategory>,
     pub weapon_damage: WeaponDamageProfile,
+    pub double_tap_available: bool,
     pub projectile_speed: f32,
     pub projectile_gravity: f32,
     pub updated_at: Option<Instant>,

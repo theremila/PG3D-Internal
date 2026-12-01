@@ -101,3 +101,23 @@ pub fn set_silent_target(target: Option<SilentTarget>) {
 pub fn silent_target() -> Option<SilentTarget> {
     *SILENT_TARGET.get_or_init(|| RwLock::new(None)).read()
 }
+
+static DOUBLE_TAP_AVAILABLE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_double_tap_available(available: bool) {
+    DOUBLE_TAP_AVAILABLE.store(available, std::sync::atomic::Ordering::Release);
+}
+
+pub fn double_tap_available() -> bool {
+    DOUBLE_TAP_AVAILABLE.load(std::sync::atomic::Ordering::Acquire)
+}
+
+static DOUBLE_TAP_ROCKETS_AVAILABLE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+pub fn set_double_tap_rockets_available(available: bool) {
+    DOUBLE_TAP_ROCKETS_AVAILABLE.store(available, std::sync::atomic::Ordering::Release);
+}
+pub fn double_tap_rockets_available() -> bool {
+    DOUBLE_TAP_ROCKETS_AVAILABLE.load(std::sync::atomic::Ordering::Acquire)
+}

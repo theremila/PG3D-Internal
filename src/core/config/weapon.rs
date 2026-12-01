@@ -20,6 +20,7 @@ impl DebuffConfig {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct WeaponConfig {
+    pub double_tap: bool,
     pub no_spread: bool,
     pub no_recoil: bool,
     pub xray_scopes: bool,
@@ -33,7 +34,8 @@ pub struct WeaponConfig {
 
 impl WeaponConfig {
     pub const fn any_active(&self) -> bool {
-        self.no_spread
+        self.double_tap
+            || self.no_spread
             || self.no_recoil
             || self.xray_scopes
             || self.better_scope
