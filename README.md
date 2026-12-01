@@ -12,18 +12,19 @@
     <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1f2328?style=flat&labelColor=0d1117"></a>
   </p>
 
-  <img alt="opezdolsense preview" src="assets/preview.jpg" width="800">
+  <img alt="opezdolsense preview" src="assets/preview.png" width="800">
 </div>
 
 ## Features
 
-- **Aim**: Aimbot, Silent Aim, Auto Fire, FOV circle, visibility & team checks, prediction, hitbox selector.
-- **Anti-Aim**: Pitch & Yaw presets with configurable spin speed.
-- **Weapon**: No Spread, No Recoil, X-Ray Scopes, Instant Charge, Infinite Ammo, Criticals, Anti-Barrier, On-Hit Effects.
-- **Player**: Air Movement Boost, Double Jump, Speed Boost, Anti-Headshot, Status Immunities.
-- **Visuals**: FOV Changer and Third Person camera.
-- **ESP**: Separate Enemies and Teammates groups with custom colors, boxes, tracers, names, health bars, and distance limit.
-- **Misc**: Watermark, Save/Load configs, clean DLL unload.
+- **Aim**: Legit and Ragebot modes, Silent Aim, Auto Fire, Auto Scope, projectile prediction, hitbox selection, visibility and team checks, Auto-Wall and minimum damage settings. Global settings with per-weapon-category overrides.
+- **Anti-Aim**: Pitch and yaw presets with configurable spin speed.
+- **Weapon**: No Spread, No Recoil, X-Ray Scopes, Better Scope, Instant Charge, Infinite Ammo, Criticals, Anti-Barrier and hit debuffs.
+- **Player**: Air Strafe, Double Jump, Infinite Jump, Speed Boost, Anti-Headshot and status immunities.
+- **Visuals**: FOV adjustment and third-person camera with configurable distance.
+- **ESP**: Players, teammates, pets, turrets, raid towers and pickups. Each category has independent colors, boxes, names, health bars where available, distances, tracers and range limits.
+- **Automation**: Auto Respawn and Auto Play with mode selection, named maps for classic modes, and Random Mode + Map for Tournament. Match results and reward dialogs are handled before searching for another match.
+- **Misc**: Scope sensitivity reduction override, watermark, saved configurations and DLL unload.
 
 ## Controls
 
