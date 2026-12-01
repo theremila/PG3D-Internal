@@ -1,4 +1,3 @@
-// Run with rustc --edition=2024 --test tests/architecture.rs -o /tmp/pg3d-architecture
 use std::{fs, path::Path};
 
 fn rust_sources(directory: &Path, output: &mut Vec<std::path::PathBuf>) {
@@ -30,6 +29,8 @@ fn dependencies_only_point_to_lower_layers() {
         ("core", 0),
     ];
     let source = Path::new(file!())
+        .parent()
+        .unwrap()
         .parent()
         .unwrap()
         .parent()
@@ -68,5 +69,27 @@ fn dependencies_only_point_to_lower_layers() {
         violations.is_empty(),
         "upward dependencies:\n{}",
         violations.join("\n")
+    );
+}
+
+#[test]
+fn production_tree_does_not_contain_test_bodies() {
+    let source = Path::new(file!())
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("src");
+    let mut files = Vec::new();
+    rust_sources(&source, &mut files);
+    let misplaced: Vec<_> = files
+        .into_iter()
+        .filter(|file| fs::read_to_string(file).unwrap().contains("#[test]"))
+        .collect();
+    assert!(
+        misplaced.is_empty(),
+        "test bodies belong in tests/<subsystem>: {misplaced:?}"
     );
 }

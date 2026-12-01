@@ -105,7 +105,7 @@ impl CameraSdk {
         let mut args: [*mut c_void; 1] = [(&mut world as *mut Vec3).cast()];
         let res = unsafe { api.invoke(self.world_to_screen, camera, &mut args) };
         let pt = unsafe { api.unbox::<Vec3>(res) }?;
-        if pt.z <= 0.01 {
+        if !pt.x.is_finite() || !pt.y.is_finite() || !pt.z.is_finite() || pt.z <= 0.01 {
             return None;
         }
         Some([pt.x, screen_h - pt.y])

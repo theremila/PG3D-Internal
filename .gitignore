@@ -1,3 +1,6 @@
 /target
 /dump
 /lancet
+__pycache__/
+*.py[cod]
+/docs/sdk/

@@ -1,0 +1,100 @@
+[
+  {
+    "role": "view_yaw",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/FirstPersonControlSharp.cs",
+    "member": "丟丝丂业丂丙业丙丗",
+    "declaration": "private void 丟丝丂业丂丙业丙丗(float 丈七上丁上丄且东丑, float 三丈且丝丌与业丒丁, bool 丏世世丟一且不丞与 = true, bool 专丗丌丗丅且丞三丂 = true) { }"
+  },
+  {
+    "role": "view_pitch",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/FirstPersonCamera.cs",
+    "member": "下不丏业三丁丅丕丁",
+    "declaration": "internal virtual void 下不丏业三丁丅丕丁(Vector2 丏丟七东上上且丑且, float 万丏东且东丕丞业上, bool 三万上专丛上丞丝世, bool 一七不丕三业三上丄 = false, bool 与与万丁万丘丟与丞 = false) { }"
+  },
+  {
+    "role": "animation_fps",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/FirstPersonControlSharp.cs",
+    "member": "丏万丂丁丈东丙丞万",
+    "declaration": "internal bool 丏万丂丁丈东丙丞万() { }"
+  },
+  {
+    "role": "animation_tps",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/FirstPersonControlSharp.cs",
+    "member": "万专上丕业丅万丌丑",
+    "declaration": "internal bool 万专上丕业丅万丌丑() { }"
+  },
+  {
+    "role": "equipped_weapon",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丒丞丛丗丅丙丆丝丈",
+    "declaration": "internal WeaponSounds 丒丞丛丗丅丙丆丝丈() { }"
+  },
+  {
+    "role": "bullet_mask",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丟丟丁专丄丁丕三丈",
+    "declaration": "internal static int 丟丟丁专丄丁丕三丈() { }"
+  },
+  {
+    "role": "spawn_protection",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "与丟世丑专一丞丗上",
+    "declaration": "internal bool 与丟世丑专一丞丗上() { }"
+  },
+  {
+    "role": "absorption",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/PlayerDamageable.cs",
+    "member": "丁业世七下七丅且丗",
+    "declaration": "private float 丁业世七下七丅且丗(float 丙世上丂业万丅丝丛, 且业丏与七丘东丝丞 丙七丘专上丑丄丆丌, bool 丂东丗三丄丛不业丄) { }"
+  },
+  {
+    "role": "projectile_spawn",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/Player_move_c.cs",
+    "member": "丒丒下万丁丌丞丄丗",
+    "declaration": "private void 丒丒下万丁丌丞丄丗(Rocket 丈丞丘下丟丈专丑丄, Vector3 丁丂丅丟世一七丘且, Quaternion 丌丁丞丗丘丕丗东丟, Vector3 丕丝丆上丕丞丒丞丕) { }"
+  },
+  {
+    "role": "weapon_damage",
+    "source": "src/sdk/weapon/mod.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "东丂东丗丟丝丈与专",
+    "declaration": "internal float 东丂东丗丟丝丈与专(float 丟丞与丗丁万万丌丝 = 1, float 丘业丐丈丕丞三且丏 = 0, bool 丏丁丆丂东丏丞下丌 = false) { }"
+  },
+  {
+    "role": "weapon_renderers",
+    "source": "src/sdk/weapon/mod.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "丄丏丄丕且不丅丄一",
+    "declaration": "private Renderer[] 丄丏丄丕且不丅丄一() { }"
+  },
+  {
+    "role": "projectile_force",
+    "source": "src/sdk/weapon/mod.rs",
+    "dump": "Assembly-CSharp/RocketSettings.cs",
+    "member": "世上丏丁专专丅万一",
+    "declaration": "internal float 世上丏丁专专丅万一() { }"
+  },
+  {
+    "role": "scope_sensitivity",
+    "source": "src/sdk/scope.rs",
+    "dump": "Assembly-CSharp/BaseCamera.cs",
+    "member": "上丛丕且且丅丅世丕",
+    "declaration": "internal float 上丛丕且且丅丅世丕() { }"
+  },
+  {
+    "role": "scope_factor",
+    "source": "src/sdk/scope.rs",
+    "dump": "Assembly-CSharp/BaseCamera.cs",
+    "member": "丙丄不丌丏丏丑三世",
+    "declaration": "internal float 丙丄不丌丏丏丑三世() { }"
+  }
+]

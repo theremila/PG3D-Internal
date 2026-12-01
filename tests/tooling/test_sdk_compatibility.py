@@ -1,0 +1,53 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import unittest
+
+spec = importlib.util.spec_from_file_location('sdk_check', Path(__file__).parents[2] / 'scripts/check_sdk_compatibility.py')
+checker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checker)
+
+
+class CompatibilityTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.sdk = self.root / 'src/sdk'
+        self.dump = self.root / 'dump/DiffableCs'
+        self.sdk.mkdir(parents=True)
+        self.dump.mkdir(parents=True)
+        (self.sdk / 'player.rs').write_text('method(class, "测试方法", 0);\n')
+        (self.dump / 'Player.cs').write_text('internal bool 测试方法() { }\n')
+
+    def test_existing_binding_is_accepted(self):
+        self.assertEqual(checker.check_symbols(self.sdk, self.dump), [])
+
+    def test_renamed_game_method_rejects_stale_sdk(self):
+        (self.dump / 'Player.cs').write_text('internal bool 更新方法() { }\n')
+        errors = checker.check_symbols(self.sdk, self.dump)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('player.rs:1', errors[0])
+        self.assertIn('测试方法', errors[0])
+
+    def test_method_in_wrong_class_does_not_satisfy_contract(self):
+        contract = dict(role='animation', source='src/sdk/player.rs', dump='Player.cs',
+                        member='测试方法', declaration='internal bool 测试方法() { }')
+        self.assertEqual(checker.check_contracts(self.root, [contract]), [])
+        (self.dump / 'Player.cs').write_text('internal bool 更新方法() { }\n')
+        (self.dump / 'Unrelated.cs').write_text(contract['declaration'])
+        self.assertEqual(checker.check_symbols(self.sdk, self.dump), [])
+        self.assertEqual(len(checker.check_contracts(self.root, [contract])), 1)
+
+    def test_changed_return_type_rejects_same_named_method(self):
+        contract = dict(role='animation', source='src/sdk/player.rs', dump='Player.cs',
+                        member='测试方法', declaration='internal bool 测试方法() { }')
+        (self.dump / 'Player.cs').write_text('internal float 测试方法() { }\n')
+        self.assertEqual(len(checker.check_contracts(self.root, [contract])), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

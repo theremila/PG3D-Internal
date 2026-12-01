@@ -54,7 +54,14 @@ pub(super) fn aim_rocket_at_silent_target(h: &HookState, rocket: Object) {
                 .record_rocket_ballistics(num, speed, gravity);
         }
         if silent.prediction_enabled {
-            prediction::predict_intercept(rocket_pos, raw_target, silent.velocity, speed, gravity)
+            prediction::predict_intercept_accelerated(
+                rocket_pos,
+                raw_target,
+                silent.velocity,
+                silent.acceleration,
+                speed,
+                gravity,
+            )
         } else {
             prediction::predict_intercept(rocket_pos, raw_target, Vec3::default(), speed, gravity)
         }

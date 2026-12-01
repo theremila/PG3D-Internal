@@ -1,11 +1,17 @@
+pub mod actions;
+pub mod automation;
 pub mod camera;
+pub mod collections;
 pub mod player;
+pub mod scope;
 pub mod unity;
 pub mod weapon;
 pub mod weapon_visual;
+pub mod world;
 
 use crate::il2cpp::Il2CppApi;
 
+use automation::AutomationSdk;
 use camera::CameraSdk;
 use player::PlayerSdk;
 use unity::UnitySdk;
@@ -16,6 +22,10 @@ pub struct Pg3dSdk {
     pub camera: CameraSdk,
     pub player: PlayerSdk,
     pub weapon: WeaponSdk,
+    pub scope: Option<scope::ScopeSdk>,
+    pub actions: Option<actions::ActionsSdk>,
+    pub world: world::WorldSdk,
+    pub automation: Option<AutomationSdk>,
     pub weapon_visual: Option<weapon_visual::WeaponVisualSdk>,
 }
 
@@ -36,7 +46,11 @@ impl Pg3dSdk {
         let weapon = WeaponSdk::resolve(api, game_image)?;
 
         Some(Self {
+            world: world::WorldSdk::resolve(api, game_image),
+            actions: actions::ActionsSdk::resolve(api, game_image),
+            scope: scope::ScopeSdk::resolve(api, game_image),
             weapon_visual: weapon_visual::WeaponVisualSdk::resolve(api, core_image),
+            automation: AutomationSdk::resolve(api, game_image, core_image),
             unity,
             camera,
             player,

@@ -93,6 +93,7 @@ unsafe impl Send for WeaponSdk {}
 unsafe impl Sync for WeaponSdk {}
 
 mod ballistics;
+mod bindings;
 mod fire;
 mod modifiers;
 mod rendering;
@@ -117,21 +118,21 @@ impl WeaponSdk {
         let rocket_settings_off =
             rocket_cls.and_then(|c| api.field_offset_by_type(c, "RocketSettings"));
         let rocket_owner_off = rocket_cls
-            .and_then(|c| api.field_offset(c, "且丒丂丟不专丛丂三"))
+            .and_then(|c| api.field_offset(c, "七三丌三东七七丕丄"))
             .or_else(|| rocket_cls.and_then(|c| api.field_offset_by_type(c, "Player_move_c")));
         let rocket_pending_force_off =
-            rocket_cls.and_then(|c| api.field_offset(c, "丁与丟丄丐万且不上"));
+            rocket_cls.and_then(|c| api.field_offset(c, "七丌丑丈丄万丝下万"));
         let rocket_get_rigidbody =
-            rocket_cls.and_then(|c| api.method_from_name(c, "丑丐丏三丕丑丆丙丙", 0));
+            rocket_cls.and_then(|c| api.method_from_name(c, "丄丗且丕丘下专丈丗", 0));
 
         let settings_cls = api.class_from_name(game_image, "", "RocketSettings");
         let rocket_settings_get_force =
-            settings_cls.and_then(|c| api.method_from_name(c, "丂丂下丝丂丅丁丘万", 0));
+            settings_cls.and_then(|c| api.method_from_name(c, "世上丏丁专专丅万一", 0));
         let rocket_start_force_off = settings_cls.and_then(|c| api.field_offset(c, "startForce"));
         let rocket_use_gravity_off = settings_cls.and_then(|c| api.field_offset(c, "useGravity"));
-        let weapon_get_damage = api.method_from_name(cls, "丞丌丘丙丅丝丑丑丙", 3);
+        let weapon_get_damage = api.method_from_name(cls, "东丂东丗丟丝丈与专", 3);
 
-        Some(Self {
+        let sdk = Self {
             update_ptr,
             category_nabor: off("categoryNabor"),
             bazooka: off("bazooka"),
@@ -171,7 +172,7 @@ impl WeaponSdk {
             scope_movement_speed: off("scopeMovementSpeed"),
             charge_time: off("chargeTime"),
             is_charging: off("isCharging"),
-            all_renderers: api.method_from_name(cls, "业且下丈丕丕丈不业", 0),
+            all_renderers: api.method_from_name(cls, "丄丏丄丕且不丅丄一", 0),
             slowdown_charge_time: off("SlowdownChargeTime"),
             is_unlimited_ammo: off("isUnlimitedAmmo"),
             first_kill_critical: off("firstKillCritical"),
@@ -204,6 +205,8 @@ impl WeaponSdk {
             bleeding_immunity: off("bleedingImmunity"),
             toxic_immunity: off("toxicImmunity"),
             is_stun_resist: off("isStunResist"),
-        })
+        };
+        sdk.record_bindings();
+        Some(sdk)
     }
 }

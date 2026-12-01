@@ -1,3 +1,6 @@
+mod legacy;
+use legacy::LegacyHooks;
+
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -12,6 +15,7 @@ use crate::sdk::unity::InputHookTargets;
 use crate::unity::Vec2;
 
 const CURSOR_LOCK_NONE: i32 = 0;
+const CURSOR_LOCK_LOCKED: i32 = 1;
 
 // Lock-free mirror of `cfg.menu_open` so input detours never contend on `config::global()`.
 static MENU_OPEN: AtomicBool = AtomicBool::new(false);
@@ -39,59 +43,6 @@ pub fn is_menu_open() -> bool {
 #[inline]
 fn should_block_input() -> bool {
     INSTALLED.load(Ordering::Acquire) && MENU_OPEN.load(Ordering::Acquire)
-}
-
-/// Generates the `LegacyHooks` struct, installation logic, and blocking detours from one table.
-macro_rules! define_legacy_hooks {
-    ($( $field:ident : $ty:ty => $detour:ident -> $ret:ty = $blocked:expr ),* $(,)?) => {
-        struct LegacyHooks {
-            $( $field: Option<$ty>, )*
-        }
-
-        impl LegacyHooks {
-            unsafe fn create(targets: InputHookTargets, addrs: &mut Vec<usize>) -> Self {
-                Self {
-                    $(
-                        $field: unsafe {
-                            install_unique::<$ty>(targets.$field, $detour as *const () as *mut c_void, addrs)
-                        },
-                    )*
-                }
-            }
-        }
-
-        $(
-            unsafe extern "C" fn $detour(arg: usize, method_info: *const c_void) -> $ret {
-                let _guard = CallGuard::enter();
-                let Some(h) = HOOKS.get() else {
-                    return $blocked;
-                };
-                if should_block_input() {
-                    return $blocked;
-                }
-                h.input
-                    .legacy
-                    .$field
-                    .map_or($blocked, |orig| unsafe { orig(arg, method_info) })
-            }
-        )*
-    };
-}
-
-define_legacy_hooks! {
-    legacy_get_mouse_button: FnLegacyArg1Bool => detour_legacy_get_mouse_button -> bool = false,
-    legacy_get_mouse_button_down: FnLegacyArg1Bool => detour_legacy_get_mouse_button_down -> bool = false,
-    legacy_get_mouse_button_up: FnLegacyArg1Bool => detour_legacy_get_mouse_button_up -> bool = false,
-    legacy_get_key: FnLegacyArg1Bool => detour_legacy_get_key -> bool = false,
-    legacy_get_key_up: FnLegacyArg1Bool => detour_legacy_get_key_up -> bool = false,
-    legacy_get_key_int: FnLegacyArg1Bool => detour_legacy_get_key_int -> bool = false,
-    legacy_get_key_down_int: FnLegacyArg1Bool => detour_legacy_get_key_down_int -> bool = false,
-    legacy_get_key_up_int: FnLegacyArg1Bool => detour_legacy_get_key_up_int -> bool = false,
-    legacy_get_axis: FnLegacyArg1Float => detour_legacy_get_axis -> f32 = 0.0,
-    legacy_get_axis_raw: FnLegacyArg1Float => detour_legacy_get_axis_raw -> f32 = 0.0,
-    legacy_get_button: FnLegacyArg1Bool => detour_legacy_get_button -> bool = false,
-    legacy_get_button_down: FnLegacyArg1Bool => detour_legacy_get_button_down -> bool = false,
-    legacy_get_key_down_string: FnLegacyArg1Bool => detour_legacy_get_key_down_string -> bool = false,
 }
 
 unsafe fn install_unique<T: Copy>(
@@ -192,6 +143,30 @@ impl InputHooks {
         self.cursor_set_lock_orig.is_some()
             && self.cursor_set_visible_orig.is_some()
             && self.was_menu_open.load(Ordering::Acquire)
+    }
+
+    /// Re-applies Unity's locked/hidden cursor state after a synthetic UI action
+    /// (auto respawn) bypasses the game's normal re-lock path.
+    pub(super) fn game_cursor_locked(&self, api: &Il2CppApi) -> bool {
+        let state = self
+            .cursor_get_lock_method
+            .and_then(|m| unsafe { api.unbox::<i32>(api.invoke(m, ptr::null_mut(), &mut [])) });
+        let visible = self
+            .cursor_get_visible_method
+            .and_then(|m| unsafe { api.unbox::<bool>(api.invoke(m, ptr::null_mut(), &mut [])) });
+        state == Some(CURSOR_LOCK_LOCKED) && visible == Some(false)
+    }
+
+    pub(super) fn force_lock_cursor(&self) {
+        self.saved_lock_state
+            .store(CURSOR_LOCK_LOCKED, Ordering::Relaxed);
+        self.saved_visible.store(false, Ordering::Relaxed);
+        if let Some(set_lock) = self.cursor_set_lock_orig {
+            unsafe { set_lock(CURSOR_LOCK_LOCKED, ptr::null()) };
+        }
+        if let Some(set_vis) = self.cursor_set_visible_orig {
+            unsafe { set_vis(false, ptr::null()) };
+        }
     }
 
     /// Synchronizes Unity's Cursor lock/visibility and Win32 clip/cursor count
@@ -321,6 +296,10 @@ unsafe extern "C" fn detour_native_notify_update(
     }
     if let Some(orig) = h.input.native_notify_update_orig {
         unsafe { orig(update_type, event_buffer, method_info) };
+    }
+    if let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk()) {
+        super::actions::cleanup(h);
+        super::automation::tick(h, api, sdk);
     }
 }
 

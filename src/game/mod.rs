@@ -6,3 +6,9 @@ pub mod state;
 pub mod anti_aim;
 pub mod commands;
 pub mod snapshots;
+
+pub mod automation;
+
+pub mod world;
+
+pub mod motion;

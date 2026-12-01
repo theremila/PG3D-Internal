@@ -12,6 +12,19 @@ impl ThirdPerson {
         camera: Object,
         scene: &Scene,
     ) -> i32 {
+        for id in scene.all_renderers.iter().copied() {
+            let object = id as Object;
+            if let Some(state) = sdk.unity.renderer_state(api, object) {
+                self.renderers
+                    .entry(id)
+                    .and_modify(|saved| {
+                        if state.0 && scene.weapon_renderers.contains(&object) {
+                            saved.0 = true;
+                        }
+                    })
+                    .or_insert(state);
+            }
+        }
         for object in scene
             .active_objects
             .iter()
@@ -27,31 +40,11 @@ impl ThirdPerson {
         }
         let mut mask = sdk.camera.mask(api, camera).unwrap_or(0);
         for renderer in scene.all_renderers.iter().copied() {
-            if scene.body_renderers.is_empty() {
-                break;
-            }
             let object = renderer as Object;
-            if let Some((enabled, shadow)) = sdk.unity.renderer_state(api, object) {
-                self.renderers
-                    .entry(renderer)
-                    .and_modify(|state| {
-                        // Effects can enable their renderer only when firing.
-                        // Observe those native transitions even after first capture.
-                        if enabled && scene.weapon_renderers.contains(&object) {
-                            state.0 = true;
-                        }
-                    })
-                    .or_insert((enabled, shadow));
+            if let Some((_, shadow)) = sdk.unity.renderer_state(api, object) {
                 let is_body = scene.body_renderers.contains(&renderer);
-                let is_weapon = scene
-                    .weapon_renderers
-                    .iter()
-                    .any(|r| *r as usize == renderer)
-                    && !scene.weapon_arms.iter().any(|r| *r as usize == renderer);
-                let original_enabled = self.renderers.get(&renderer).map_or(enabled, |s| s.0);
                 let is_running_arms = sdk.player.model_arms_renderer(player) == Some(object);
-                let visible = (is_body && !(is_running_arms && self.replace_arms))
-                    || (is_weapon && !self.hidden_weapon.contains(&renderer) && original_enabled);
+                let visible = is_body && !(is_running_arms && self.replace_arms);
                 sdk.unity.set_renderer_state(
                     api,
                     object,
@@ -76,7 +69,12 @@ impl ThirdPerson {
         scene: &Scene,
     ) {
         self.update_pose(api, sdk, player, transform, None);
-        self.last_position = None;
+        self.animation_frame = None;
+        for wrapper in sdk.player.animation_wrappers(player).into_iter().flatten() {
+            if let Some(enabled) = self.behaviours.remove(&(wrapper as usize)) {
+                sdk.unity.set_behaviour_enabled(api, wrapper, enabled);
+            }
+        }
         for animator in sdk.player.model_animators(player) {
             if let Some((enabled, culling)) = self.animators.remove(&(animator as usize)) {
                 sdk.unity

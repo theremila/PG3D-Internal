@@ -6,6 +6,7 @@ use crate::sdk::Pg3dSdk;
 use crate::unity::{Quat, Vec3};
 
 mod animation;
+pub use animation::AnimationView;
 mod camera;
 mod diagnostics;
 mod pose;
@@ -23,8 +24,7 @@ pub struct ThirdPerson {
     renderers: BTreeMap<usize, (bool, i32)>,
     animators: BTreeMap<usize, (bool, i32)>,
     body_rotation: Option<(usize, Quat)>,
-    head_rotation: Option<(usize, Quat)>,
-    last_position: Option<Vec3>,
+    behaviours: BTreeMap<usize, bool>,
     animation_frame: Option<i32>,
     weapon: usize,
     weapon_frame: Option<i32>,
@@ -43,7 +43,7 @@ impl ThirdPerson {
         player: Object,
         cfg: &VisualsConfig,
         angles: Option<(f32, f32)>,
-        after_animation: bool,
+        rendering: bool,
     ) {
         let Some((fps, body, head)) = sdk.player.skin_objects(player) else {
             return;
@@ -82,11 +82,8 @@ impl ThirdPerson {
             }
             let mask = self.show_model(api, sdk, player, camera, &scene);
             let view_rotation = sdk.unity.transform_rotation(api, transform);
-            self.update_motion(api, sdk, player, after_animation);
-            if after_animation {
-                for animator in sdk.player.model_animators(player) {
-                    sdk.unity.update_animator(api, animator, 0.0);
-                }
+            self.update_motion(api, sdk, player);
+            if rendering {
                 self.update_pose(api, sdk, player, transform, angles);
                 self.draw_weapon(api, sdk, player, camera, &scene);
             }

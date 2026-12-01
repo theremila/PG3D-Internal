@@ -9,6 +9,20 @@ pub fn extrapolate(position: Vec3, velocity: Vec3, seconds: f32) -> Vec3 {
     position.add(velocity.scale(seconds.clamp(0.0, 0.2)))
 }
 
+pub fn extrapolate_accelerated(
+    position: Vec3,
+    velocity: Vec3,
+    acceleration: Vec3,
+    seconds: f32,
+) -> Vec3 {
+    let position = extrapolate(position, velocity, seconds);
+    if !seconds.is_finite() || !acceleration.len().is_finite() || acceleration.len() > 60.0 {
+        return position;
+    }
+    let time = seconds.clamp(0.0, 0.2);
+    position.add(acceleration.scale(0.5 * time * time))
+}
+
 /// Solves exact projectile intercept time `t` for a linearly moving target (`|d + v*t| = s*t`)
 /// and refines `t` for optional vertical gravity drop (`+0.5 * g * t^2`).
 pub fn predict_intercept(
@@ -18,35 +32,62 @@ pub fn predict_intercept(
     speed: f32,
     gravity: f32,
 ) -> Vec3 {
+    predict_intercept_accelerated(origin, target, velocity, Vec3::default(), speed, gravity)
+}
+
+/// Acceleration is extrapolated for a bounded horizon, then velocity is held.
+/// Solve the earliest reachable ballistic arc, rather than iterating a distance guess.
+pub fn predict_intercept_accelerated(
+    origin: Vec3,
+    target: Vec3,
+    velocity: Vec3,
+    acceleration: Vec3,
+    speed: f32,
+    gravity: f32,
+) -> Vec3 {
     if !speed.is_finite() || speed <= 1e-3 || !velocity.len().is_finite() {
         return target;
     }
-
-    let d = target.sub(origin);
-    let mut t = solve_linear_intercept_time(d, velocity, speed)
-        .unwrap_or_else(|| d.len() / speed)
-        .clamp(0.0, MAX_FLIGHT_TIME);
-
-    let g = if gravity.is_finite() && gravity > 0.0 {
-        gravity
+    let acceleration = if acceleration.len().is_finite() && acceleration.len() <= 60.0 {
+        acceleration
+    } else {
+        Vec3::default()
+    };
+    let gravity = if gravity.is_finite() {
+        gravity.max(0.0)
     } else {
         0.0
     };
-
-    if g > 0.0 {
-        // Refine time-of-flight along the compensated parabolic arc (6 steps handles steep lobs).
-        for _ in 0..6 {
-            let mut aim = target.add(velocity.scale(t));
-            aim.y += 0.5 * g * t * t;
-            t = (origin.distance(aim) / speed).clamp(0.0, MAX_FLIGHT_TIME);
+    let aim_at = |time: f32| {
+        let horizon = time.min(0.35);
+        let displacement = horizon * (time - 0.5 * horizon);
+        target
+            .add(velocity.scale(time))
+            .add(acceleration.scale(displacement))
+            .add_y(0.5 * gravity * time * time)
+    };
+    if gravity == 0.0 && acceleration.len_sq() < 1e-8 {
+        return solve_linear_intercept_time(target.sub(origin), velocity, speed)
+            .filter(|time| *time <= MAX_FLIGHT_TIME)
+            .map_or(target, aim_at);
+    }
+    let mut lower = 0.0;
+    for step in 1..=96 {
+        let mut upper = MAX_FLIGHT_TIME * step as f32 / 96.0;
+        if origin.distance(aim_at(upper)) <= speed * upper {
+            for _ in 0..20 {
+                let middle = (lower + upper) * 0.5;
+                if origin.distance(aim_at(middle)) > speed * middle {
+                    lower = middle;
+                } else {
+                    upper = middle;
+                }
+            }
+            return aim_at((lower + upper) * 0.5);
         }
+        lower = upper;
     }
-
-    let mut predicted = target.add(velocity.scale(t));
-    if g > 0.0 {
-        predicted.y += 0.5 * g * t * t;
-    }
-    predicted
+    target
 }
 
 fn solve_linear_intercept_time(rel_pos: Vec3, vel: Vec3, speed: f32) -> Option<f32> {
@@ -107,145 +148,5 @@ pub fn should_redirect_ray(ray_origin: Vec3, shot_origin: Vec3, target: Vec3) ->
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extrapolates_constant_velocity() {
-        let result = extrapolate(
-            Vec3 {
-                x: 10.0,
-                y: 2.0,
-                z: 3.0,
-            },
-            Vec3 {
-                x: 4.0,
-                y: -2.0,
-                z: 0.0,
-            },
-            0.1,
-        );
-        assert!((result.x - 10.4).abs() < 1e-5);
-        assert!((result.y - 1.8).abs() < 1e-5);
-        assert_eq!(result.z, 3.0);
-    }
-
-    #[test]
-    fn limits_stale_samples_and_rejects_invalid_time() {
-        let position = Vec3::default();
-        let velocity = Vec3 {
-            x: 10.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        assert_eq!(extrapolate(position, velocity, 10.0).x, 2.0);
-        assert_eq!(extrapolate(position, velocity, f32::NAN).x, 0.0);
-        assert_eq!(extrapolate(position, velocity, -1.0).x, 0.0);
-    }
-
-    #[test]
-    fn quadratic_intercept_hits_crossing_target_exactly() {
-        let origin = Vec3::default();
-        let target = Vec3 {
-            x: 0.0,
-            y: 0.0,
-            z: 40.0,
-        };
-        let vel = Vec3 {
-            x: 10.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let speed = 50.0;
-        let pred = predict_intercept(origin, target, vel, speed, 0.0);
-        let t = pred.distance(origin) / speed;
-        let target_at_t = target.add(vel.scale(t));
-        assert!(pred.distance(target_at_t) < 1e-3);
-    }
-
-    #[test]
-    fn infinite_speed_hitscan_returns_target_unchanged() {
-        let target = Vec3 {
-            x: 5.0,
-            y: 2.0,
-            z: 20.0,
-        };
-        let vel = Vec3 {
-            x: 8.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let pred = predict_intercept(Vec3::default(), target, vel, f32::INFINITY, 9.81);
-        assert_eq!(pred.x, target.x);
-        assert_eq!(pred.y, target.y);
-        assert_eq!(pred.z, target.z);
-    }
-
-    #[test]
-    fn gravity_prediction_aims_above_moving_target() {
-        let origin = Vec3::default();
-        let target = Vec3 {
-            x: 0.0,
-            y: 0.0,
-            z: 40.0,
-        };
-        let vel = Vec3 {
-            x: 6.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let pred = predict_intercept(origin, target, vel, 40.0, 9.81);
-        assert!(pred.x > 5.0);
-        assert!(pred.y > 4.0);
-    }
-
-    #[test]
-    fn redirects_initial_and_wallbreak_continuation_rays_but_ignores_unrelated_rays() {
-        let shot_origin = Vec3 {
-            x: 0.0,
-            y: 1.5,
-            z: 0.0,
-        };
-        let target = Vec3 {
-            x: 0.0,
-            y: 1.5,
-            z: 40.0,
-        };
-        assert!(should_redirect_ray(
-            Vec3 {
-                x: 0.2,
-                y: 1.8,
-                z: -3.0
-            },
-            shot_origin,
-            target
-        ));
-        assert!(should_redirect_ray(
-            Vec3 {
-                x: 0.15,
-                y: 1.4,
-                z: 18.0
-            },
-            shot_origin,
-            target
-        ));
-        assert!(!should_redirect_ray(
-            Vec3 {
-                x: 6.0,
-                y: 1.5,
-                z: 18.0
-            },
-            shot_origin,
-            target
-        ));
-        assert!(!should_redirect_ray(
-            Vec3 {
-                x: 0.0,
-                y: 1.5,
-                z: 45.0
-            },
-            shot_origin,
-            target
-        ));
-    }
-}
+#[path = "../../tests/aim/prediction.rs"]
+mod tests;

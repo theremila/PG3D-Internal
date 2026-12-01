@@ -148,31 +148,6 @@ fn equivalent_quaternion_signs_do_not_cancel() {
     assert_same_rotation(rotation.interpolate(opposite, 0.5), rotation);
 }
 #[cfg(test)]
-mod visual_pose_tests {
-    use super::*;
-    #[test]
-    fn jitter_yaw_does_not_change_pitch() {
-        for actor_yaw in [0.0, 47.0, -133.0] {
-            let actor = Quat::from_euler_deg(0.0, actor_yaw);
-            for yaw in [135.0, 225.0, 180.0] {
-                let f = actor.visual_offset(actor, 89.0, yaw).forward();
-                assert!((f.y + 89.0_f32.to_radians().sin()).abs() < 1e-5);
-            }
-        }
-    }
-    #[test]
-    fn imported_bone_axes_are_preserved() {
-        let bind = Quat::from_euler_deg(30.0, 80.0);
-        let q = bind.visual_offset(Quat::default(), 0.0, 180.0);
-        let f = bind.forward();
-        let g = q.forward();
-        assert!((f.y - g.y).abs() < 1e-5);
-        assert!((f.x + g.x).abs() < 1e-5);
-        assert!((f.z + g.z).abs() < 1e-5);
-    }
-}
-
-#[cfg(test)]
 mod matrix_tests {
     use super::*;
     #[test]

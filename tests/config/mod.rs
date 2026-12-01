@@ -1,0 +1,32 @@
+#![allow(dead_code)]
+#[path = "../../src/core/target_kind.rs"]
+pub mod target_kind;
+mod core {
+    pub use crate::target_kind;
+    pub mod constants {
+        pub mod colors {
+            pub const ENEMY: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
+            pub const TEAMMATE: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+        }
+    }
+}
+#[path = "../../src/core/config/aim/mod.rs"]
+mod aim;
+pub use aim::{AimConfig, AimKey, AimMode, AimProfile, HitboxKind, ResolvedAim, WeaponCategory};
+#[path = "../../src/core/config/anti_aim.rs"]
+mod anti_aim;
+#[cfg(test)]
+#[path = "automation.rs"]
+mod automation_tests;
+#[path = "../../src/core/config/esp.rs"]
+mod esp;
+#[cfg(test)]
+#[path = "esp.rs"]
+mod esp_tests;
+#[path = "../../src/core/config/misc.rs"]
+mod misc;
+#[path = "../../src/core/config/weapon.rs"]
+mod weapon;
+#[cfg(test)]
+#[path = "weapon.rs"]
+mod weapon_tests;

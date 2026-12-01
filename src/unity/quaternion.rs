@@ -44,26 +44,6 @@ impl Quat {
         }
     }
 
-    pub fn conjugate(self) -> Self {
-        Self {
-            x: -self.x,
-            y: -self.y,
-            z: -self.z,
-            w: self.w,
-        }
-    }
-
-    /// Apply visual yaw about world up, and pitch about the turned actor's right.
-    /// Conjugation preserves the imported skeleton's bind-axis convention.
-    pub fn visual_offset(self, actor: Self, pitch: f32, yaw: f32) -> Self {
-        let turn = Self::from_euler_deg(0.0, yaw);
-        let facing = turn.compose(actor);
-        let tilt = facing
-            .compose(Self::from_euler_deg(pitch, 0.0))
-            .compose(facing.conjugate());
-        tilt.compose(turn).compose(self)
-    }
-
     pub fn angle_delta_to(self, target: Self) -> (f32, f32) {
         let current = self.forward();
         let desired = target.forward();

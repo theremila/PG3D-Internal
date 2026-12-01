@@ -91,6 +91,16 @@ pub fn ensure_installed() {
             sdk.unity.raycast_non_alloc_ptr,
             detour_raycast_non_alloc
         );
+        let animation_tps_mode_orig = optional_hook!(
+            unsafe extern "C" fn(Object, *const c_void) -> bool,
+            sdk.player.animation_tps_mode_ptr,
+            detour_animation_tps_mode
+        );
+        let animation_fps_mode_orig = optional_hook!(
+            unsafe extern "C" fn(Object, *const c_void) -> bool,
+            sdk.player.animation_fps_mode_ptr,
+            detour_animation_fps_mode
+        );
         let animation_late_orig = optional_hook!(
             FnPlayerUpdate,
             sdk.player.animation_late_ptr,
@@ -117,9 +127,62 @@ pub fn ensure_installed() {
             hook_addrs.push(synch_serialize_addr);
         }
 
+        let scope_sensitivity_orig = optional_hook!(
+            FnScopeValue,
+            sdk.scope.as_ref().and_then(|scope| scope.sensitivity_ptr),
+            scope::detour_sensitivity
+        );
+        let disconnected_orig = optional_hook!(
+            FnPlayerUpdate,
+            sdk.automation.as_ref().and_then(|a| a.disconnected_ptr),
+            connection::detour_disconnected
+        );
+        let connect_failed_orig = optional_hook!(
+            FnConnectionFailure,
+            sdk.automation.as_ref().and_then(|a| a.connect_failed_ptr),
+            connection::detour_connect_failed
+        );
+        let connection_failed_orig = optional_hook!(
+            FnConnectionFailure,
+            sdk.automation
+                .as_ref()
+                .and_then(|a| a.connection_failed_ptr),
+            connection::detour_connection_failed
+        );
+        let join_failed_orig = optional_hook!(
+            FnJoinFailure,
+            sdk.automation.as_ref().and_then(|a| a.join_failed_ptr),
+            connection::detour_join_failed
+        );
+        let joined_orig = optional_hook!(
+            FnPlayerUpdate,
+            sdk.automation.as_ref().and_then(|a| a.joined_ptr),
+            connection::detour_joined
+        );
+        let world_detours = world::detours();
+        let world_originals = std::array::from_fn(|index| {
+            optional_hook!(
+                FnPlayerUpdate,
+                sdk.world.classes[index].and_then(|class| class.update),
+                world_detours[index]
+            )
+        });
+        crate::core::diagnostics::record_event(|| {
+            format!(
+                "[world] observer hooks pet={} tower={} bonus-pickup={} pickup={} turret={} classic-bonus={} weapon-bonus={}",
+                world_originals[0].is_some(),
+                world_originals[1].is_some(),
+                world_originals[2].is_some(),
+                world_originals[3].is_some(),
+                world_originals[4].is_some(),
+                world_originals[5].is_some(),
+                world_originals[6].is_some()
+            )
+        });
         let input = input_block::InputHooks::create(sdk.unity.input_hooks);
         let _ = HOOKS.set(HookState {
             runtime,
+            world_originals,
             hook_addrs,
             set_fov_orig,
             player_update_orig,
@@ -132,12 +195,21 @@ pub fn ensure_installed() {
             raycast_orig,
             raycast_all_orig,
             raycast_non_alloc_orig,
+            animation_tps_mode_orig,
+            animation_fps_mode_orig,
             animation_late_orig,
             pre_cull_orig,
             skin_late_orig,
             character_move_orig,
+            scope_sensitivity_orig,
+            disconnected_orig,
+            connect_failed_orig,
+            connection_failed_orig,
+            join_failed_orig,
+            joined_orig,
+            failed_connection: AtomicUsize::new(0),
             registry: Mutex::new(PlayerRegistry::default()),
-            last_snapshot: Mutex::new(Instant::now() - Duration::from_secs(1)),
+            snapshot_frame: AtomicI32::new(-1),
             started_at: Instant::now(),
             third_person_state: Mutex::new(crate::features::third_person::ThirdPerson::default()),
             local_player: AtomicUsize::new(0),
@@ -145,6 +217,11 @@ pub fn ensure_installed() {
             local_character: AtomicUsize::new(0),
             local_weapon: AtomicUsize::new(0),
             auto_fire: Mutex::new(crate::features::auto_fire::AutoFire::default()),
+            automation: Mutex::new(crate::features::automation::Automation::default()),
+            infinite_jump: Mutex::new(crate::features::infinite_jump::InfiniteJump::default()),
+            auto_scoped: AtomicBool::new(false),
+            action_cleanup_requested: AtomicBool::new(false),
+            action_cleanup_done: AtomicBool::new(false),
             air_strafer: Mutex::new(crate::features::air_strafer::AirStrafer::default()),
             aa_angles: RwLock::new(None),
             jump_gate: Mutex::new(crate::features::air_strafer::JumpGate::default()),
@@ -168,9 +245,26 @@ pub fn ensure_installed() {
     }
 }
 
-pub fn uninstall() {
+pub fn uninstall() -> bool {
+    if !INSTALLED.load(Ordering::Acquire) {
+        return ACTIVE_CALLS.load(Ordering::Acquire) == 0;
+    }
+    if let Some(h) = HOOKS.get() {
+        h.action_cleanup_requested.store(true, Ordering::Release);
+        let cleanup_deadline = Instant::now() + Duration::from_millis(500);
+        while !h.action_cleanup_done.load(Ordering::Acquire) && Instant::now() < cleanup_deadline {
+            std::thread::yield_now();
+        }
+        if !h.action_cleanup_done.load(Ordering::Acquire) {
+            h.action_cleanup_requested.store(false, Ordering::Release);
+            crate::core::diagnostics::record_event(|| {
+                "[unload] deferred: waiting for Unity main-thread action cleanup".into()
+            });
+            return false;
+        }
+    }
     if !INSTALLED.swap(false, Ordering::AcqRel) {
-        return;
+        return true;
     }
     crate::game::anti_aim::set_network_available(false);
     set_silent_target(None);
@@ -188,4 +282,11 @@ pub fn uninstall() {
     while ACTIVE_CALLS.load(Ordering::Acquire) > 0 && Instant::now() < deadline {
         std::thread::yield_now();
     }
+    if ACTIVE_CALLS.load(Ordering::Acquire) != 0 {
+        crate::core::diagnostics::record_event(|| {
+            "[unload] deferred: gameplay callbacks are still running".into()
+        });
+        return false;
+    }
+    true
 }

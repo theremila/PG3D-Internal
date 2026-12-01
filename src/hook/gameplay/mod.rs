@@ -13,6 +13,10 @@ use crate::game::state::PlayerRegistry;
 use crate::il2cpp::Object;
 use crate::unity::{Quat, Ray, Vec3};
 
+type FnConnectionFailure = unsafe extern "C" fn(Object, i32, *const c_void);
+type FnJoinFailure = unsafe extern "C" fn(Object, bool, *const c_void);
+type FnScopeValue = unsafe extern "C" fn(Object, *const c_void) -> f32;
+
 type FnCharacterMove = unsafe extern "C" fn(Object, Vec3, *const c_void) -> i32;
 type FnSetFov = unsafe extern "C" fn(Object, f32, *const c_void);
 type FnSynchSerialize = unsafe extern "C" fn(Object, Object, *const c_void, *const c_void);
@@ -56,6 +60,7 @@ type FnRaycastNonAlloc = unsafe extern "C" fn(
 
 struct HookState {
     runtime: GameRuntime,
+    world_originals: [Option<FnPlayerUpdate>; crate::sdk::world::CLASS_COUNT],
     hook_addrs: Vec<usize>,
     set_fov_orig: FnSetFov,
     player_update_orig: FnPlayerUpdate,
@@ -68,12 +73,21 @@ struct HookState {
     raycast_orig: Option<FnRaycast>,
     raycast_all_orig: Option<FnRaycastAll>,
     raycast_non_alloc_orig: Option<FnRaycastNonAlloc>,
+    animation_tps_mode_orig: Option<unsafe extern "C" fn(Object, *const c_void) -> bool>,
+    animation_fps_mode_orig: Option<unsafe extern "C" fn(Object, *const c_void) -> bool>,
     animation_late_orig: Option<FnPlayerUpdate>,
     pre_cull_orig: Option<FnPlayerUpdate>,
     skin_late_orig: Option<FnPlayerUpdate>,
     character_move_orig: Option<FnCharacterMove>,
+    scope_sensitivity_orig: Option<FnScopeValue>,
+    disconnected_orig: Option<FnPlayerUpdate>,
+    connect_failed_orig: Option<FnConnectionFailure>,
+    connection_failed_orig: Option<FnConnectionFailure>,
+    join_failed_orig: Option<FnJoinFailure>,
+    joined_orig: Option<FnPlayerUpdate>,
+    failed_connection: AtomicUsize,
     registry: Mutex<PlayerRegistry>,
-    last_snapshot: Mutex<Instant>,
+    snapshot_frame: AtomicI32,
     started_at: Instant,
     third_person_state: Mutex<crate::features::third_person::ThirdPerson>,
     local_player: AtomicUsize,
@@ -81,6 +95,11 @@ struct HookState {
     local_character: AtomicUsize,
     local_weapon: AtomicUsize,
     auto_fire: Mutex<crate::features::auto_fire::AutoFire>,
+    automation: Mutex<crate::features::automation::Automation>,
+    infinite_jump: Mutex<crate::features::infinite_jump::InfiniteJump>,
+    auto_scoped: AtomicBool,
+    action_cleanup_requested: AtomicBool,
+    action_cleanup_done: AtomicBool,
     air_strafer: Mutex<crate::features::air_strafer::AirStrafer>,
     aa_angles: RwLock<Option<(f32, f32)>>,
     jump_gate: Mutex<crate::features::air_strafer::JumpGate>,
@@ -107,15 +126,20 @@ impl Drop for CallGuard {
     }
 }
 
+mod actions;
+mod automation;
+mod connection;
 mod input_block;
 mod install;
 mod movement;
 mod network;
 mod player;
 mod raycasts;
+mod scope;
 mod targets;
 mod visuals;
 mod weapons;
+mod world;
 
 use crate::game::commands;
 pub use crate::game::commands::{set_fire_target, set_silent_target, set_view_target};
@@ -126,5 +150,8 @@ use movement::detour_character_move;
 use player::{detour_player_fixed_update, detour_player_update, detour_shoot_rocket};
 use raycasts::{detour_raycast, detour_raycast_all, detour_raycast_non_alloc};
 use targets::{aim_rocket_at_silent_target, auto_fire_active, begin_silent_cam, end_silent_cam};
-use visuals::{detour_animation_late, detour_pre_cull, detour_set_fov, detour_skin_late};
+use visuals::{
+    detour_animation_fps_mode, detour_animation_late, detour_animation_tps_mode, detour_pre_cull,
+    detour_set_fov, detour_skin_late,
+};
 use weapons::{detour_rocket_fixed_update, detour_rocket_update, detour_weapon_update};

@@ -29,9 +29,11 @@ pub(super) unsafe extern "C" fn detour_player_update(this: Object, method_info: 
 
     if is_local && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk()) {
         tick_local_post_update(h, api, sdk, this);
+        automation::post_player_update(h, api, sdk, this);
+        actions::tick(h, api, sdk, this);
     }
 
-    tick_snapshot(h, this);
+    h.registry.lock().observe(this, Instant::now());
 }
 
 fn sync_local_state(h: &HookState, api: &Il2CppApi, sdk: &Pg3dSdk, this: Object) {
@@ -46,6 +48,8 @@ fn sync_local_state(h: &HookState, api: &Il2CppApi, sdk: &Pg3dSdk, this: Object)
     let character = sdk.player.character(this).unwrap_or(ptr::null_mut()) as usize;
     if h.local_character.swap(character, Ordering::Relaxed) != character {
         h.air_strafer.lock().reset();
+        h.infinite_jump.lock().reset();
+        h.auto_scoped.store(false, Ordering::Relaxed);
         *h.jump_gate.lock() = crate::features::air_strafer::JumpGate::default();
     }
 }
@@ -131,30 +135,20 @@ fn tick_local_post_update(h: &HookState, api: &Il2CppApi, sdk: &Pg3dSdk, this: O
         .set_view_rotation(api, control, current, current.interpolate(desired, factor));
 }
 
-fn tick_snapshot(h: &HookState, this: Object) {
-    let now = Instant::now();
-    h.registry.lock().observe(this, now);
-
-    {
-        let mut last = h.last_snapshot.lock();
-        if now.duration_since(*last) < Duration::from_millis(8) {
-            return;
-        }
-        *last = now;
+pub(super) fn publish_snapshot(h: &HookState, frame: i32) {
+    if h.snapshot_frame.swap(frame, Ordering::Relaxed) == frame {
+        return;
     }
-
     let cfg = config::global().read().clone();
-
     if cfg.visuals.fov_enabled
         && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk())
-        && let Some(cam) = sdk.camera.main_camera(api)
+        && let Some(camera) = sdk.camera.main_camera(api)
     {
-        unsafe { (h.set_fov_orig)(cam, cfg.visuals.fov, ptr::null()) };
+        unsafe { (h.set_fov_orig)(camera, cfg.visuals.fov, ptr::null()) };
     }
-
-    let mut reg = h.registry.lock();
-    let mut snap = snapshot_lock().write();
-    reg.build_snapshot(&h.runtime, &cfg, now, &mut snap);
+    let mut registry = h.registry.lock();
+    let mut snapshot = snapshot_lock().write();
+    registry.build_snapshot(&h.runtime, &cfg, Instant::now(), &mut snapshot);
 }
 
 pub(super) unsafe extern "C" fn detour_player_fixed_update(

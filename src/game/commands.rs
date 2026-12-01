@@ -16,6 +16,7 @@ pub struct SilentTarget {
     /// Unpredicted raw world hitbox point so rocket/lob launches solve exact muzzle ballistics.
     pub raw_target: Vec3,
     pub velocity: Vec3,
+    pub acceleration: Vec3,
     pub prediction_enabled: bool,
     pub updated_at: Instant,
 }
@@ -26,6 +27,7 @@ impl SilentTarget {
         target: Vec3,
         raw_target: Vec3,
         velocity: Vec3,
+        acceleration: Vec3,
         prediction_enabled: bool,
     ) -> Self {
         Self {
@@ -33,6 +35,7 @@ impl SilentTarget {
             target,
             raw_target,
             velocity,
+            acceleration,
             prediction_enabled,
             updated_at: Instant::now(),
         }
@@ -44,10 +47,15 @@ impl SilentTarget {
             return None;
         }
         let dt = elapsed.as_secs_f32().min(MAX_SUBFRAME_COMP_SECS);
-        Some(prediction::extrapolate(point, self.velocity, dt))
+        Some(prediction::extrapolate_accelerated(
+            point,
+            self.velocity,
+            self.acceleration,
+            dt,
+        ))
     }
 
-    /// Returns the target position compensated for the exact elapsed time since publication.
+    /// Returns the target position compensated for elapsed time since publication.
     pub fn live_target(&self) -> Option<Vec3> {
         self.compensate(self.target)
     }

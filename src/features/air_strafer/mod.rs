@@ -77,4 +77,5 @@ mod jump_gate;
 pub use jump_gate::JumpGate;
 
 #[cfg(test)]
+#[path = "../../../tests/movement/air_strafer.rs"]
 mod tests;

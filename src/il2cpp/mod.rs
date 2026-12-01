@@ -1,4 +1,6 @@
+mod metadata;
 mod signatures;
+mod values;
 
 use std::ffi::{CString, c_void};
 use std::mem::transmute;
@@ -144,6 +146,20 @@ impl Il2CppApi {
         if object.is_null() { None } else { Some(object) }
     }
 
+    pub fn static_field_bool(&self, field: Field) -> Option<bool> {
+        if field.is_null() {
+            return None;
+        }
+        let read = self.field_static_get_value?;
+        let mut value = 0_u8;
+        unsafe { read(field, (&mut value as *mut u8).cast()) };
+        match value {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn retain_object(&self, object: Object) -> Option<GcHandle> {
         if object.is_null() {
             return None;
@@ -180,6 +196,18 @@ impl Il2CppApi {
         };
         unsafe { (self.runtime_invoke)(method, object, params, &mut exception) };
         exception.is_null()
+    }
+
+    /// Runtime class of a live managed object. Never pass a stale scene pointer.
+    pub fn object_class(&self, object: Object) -> Option<Class> {
+        if object.is_null() {
+            return None;
+        }
+        let module = memory::get_module_handle("GameAssembly.dll")?;
+        let get: unsafe extern "C" fn(Object) -> Class =
+            unsafe { transmute(memory::get_proc_address(module, "il2cpp_object_get_class")?) };
+        let class = unsafe { get(object) };
+        (!class.is_null()).then_some(class)
     }
 
     pub fn reflection_type(&self, class: Class) -> Option<Object> {
@@ -250,132 +278,5 @@ impl Il2CppApi {
             }
         }
         None
-    }
-
-    pub fn class_from_name(&self, image: Image, namespace: &str, name: &str) -> Option<Class> {
-        let c_ns = CString::new(namespace).ok()?;
-        let c_name = CString::new(name).ok()?;
-        let klass = unsafe { (self.class_from_name)(image, c_ns.as_ptr(), c_name.as_ptr()) };
-        if klass.is_null() { None } else { Some(klass) }
-    }
-
-    pub fn field_offset(&self, klass: Class, name: &str) -> Option<usize> {
-        let c_name = CString::new(name).ok()?;
-        let field = unsafe { (self.class_get_field_from_name)(klass, c_name.as_ptr()) };
-        if field.is_null() {
-            return None;
-        }
-        Some(unsafe { (self.field_get_offset)(field) })
-    }
-
-    /// Finds the byte offset of the first field on `klass` whose IL2CPP type name matches `type_name`.
-    /// Useful when field names are obfuscated but the field's type name is not.
-    pub fn field_offset_by_type(&self, klass: Class, type_name: &str) -> Option<usize> {
-        let mut iter: *mut c_void = ptr::null_mut();
-        loop {
-            let field = unsafe { (self.class_get_fields)(klass, &mut iter) };
-            if field.is_null() {
-                return None;
-            }
-            let ty = unsafe { (self.field_get_type)(field) };
-            if ty.is_null() {
-                continue;
-            }
-            let name_ptr = unsafe { (self.type_get_name)(ty) };
-            let matched = if name_ptr.is_null() {
-                false
-            } else {
-                let is_match = unsafe { memory::read_cstr(name_ptr) }.is_some_and(|name| {
-                    name == type_name
-                        || name
-                            .strip_suffix(type_name)
-                            .is_some_and(|prefix| prefix.ends_with('.'))
-                });
-                if let Some(free) = self.free {
-                    unsafe { free(name_ptr.cast_mut().cast()) };
-                }
-                is_match
-            };
-            if matched {
-                return Some(unsafe { (self.field_get_offset)(field) });
-            }
-        }
-    }
-
-    pub fn method_from_name(&self, klass: Class, name: &str, args_count: i32) -> Option<Method> {
-        let c_name = CString::new(name).ok()?;
-        let method =
-            unsafe { (self.class_get_method_from_name)(klass, c_name.as_ptr(), args_count) };
-        if method.is_null() { None } else { Some(method) }
-    }
-
-    /// Reads `MethodInfo::methodPointer` (offset 0x0 in IL2CPP).
-    pub fn method_pointer(&self, method: Method) -> Option<*mut c_void> {
-        if method.is_null() {
-            return None;
-        }
-        let ptr = unsafe { *(method as *const *mut c_void) };
-        if ptr.is_null() { None } else { Some(ptr) }
-    }
-
-    /// # Safety
-    /// Caller must ensure `method`, `obj`, and `args` match the IL2CPP method signature.
-    pub unsafe fn invoke(&self, method: Method, obj: Object, args: &mut [*mut c_void]) -> Object {
-        unsafe { self.try_invoke(method, obj, args) }.unwrap_or(ptr::null_mut())
-    }
-
-    /// Unlike invoke, preserves the distinction between a successful null result
-    /// and a managed exception, needed for optional component queries.
-    /// # Safety
-    /// Caller must ensure the object and arguments match the managed signature.
-    pub unsafe fn try_invoke(
-        &self,
-        method: Method,
-        obj: Object,
-        args: &mut [*mut c_void],
-    ) -> Option<Object> {
-        let mut exc: Object = ptr::null_mut();
-        let params = if args.is_empty() {
-            ptr::null_mut()
-        } else {
-            args.as_mut_ptr()
-        };
-        let res = unsafe { (self.runtime_invoke)(method, obj, params, &mut exc) };
-        if !exc.is_null() {
-            return None;
-        }
-        Some(res)
-    }
-
-    /// # Safety
-    /// Caller must ensure `obj` is a boxed value of type `T`.
-    pub unsafe fn unbox<T: Copy>(&self, obj: Object) -> Option<T> {
-        if obj.is_null() {
-            return None;
-        }
-        let ptr = unsafe { (self.object_unbox)(obj) };
-        if ptr.is_null() {
-            return None;
-        }
-        Some(unsafe { *(ptr as *const T) })
-    }
-
-    /// Reads an `Il2CppString` (`System.String`) into a Rust `String`.
-    /// Layout on x86_64: `Il2CppObject` (0x10) + `length: i32` (0x10) + `chars: [u16]` (0x14).
-    ///
-    /// # Safety
-    /// Caller must ensure `obj` is a valid `Il2CppString` pointer or null.
-    pub unsafe fn read_string(&self, obj: Object) -> Option<String> {
-        if obj.is_null() {
-            return None;
-        }
-        let base = obj as usize;
-        let len = unsafe { memory::read::<i32>(base + 0x10) };
-        if len <= 0 || len > 128 {
-            return None;
-        }
-        let chars_ptr = (base + 0x14) as *const u16;
-        let slice = unsafe { std::slice::from_raw_parts(chars_ptr, len as usize) };
-        Some(String::from_utf16_lossy(slice))
     }
 }

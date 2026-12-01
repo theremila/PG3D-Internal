@@ -1,3 +1,6 @@
+mod geometry;
+use geometry::{angle_between_deg, angular_fov_to_screen_radius};
+
 use std::time::Duration;
 
 use hudhook::imgui::Ui;
@@ -23,6 +26,7 @@ struct AimCandidate {
     world_pt: Vec3,
     raw_world_pt: Vec3,
     velocity: Vec3,
+    acceleration: Vec3,
 }
 
 #[derive(Default)]
@@ -88,6 +92,9 @@ impl Aimbot {
         let mut best: Option<AimCandidate> = None;
 
         for player in &snap.players {
+            if !aim.targets.allows(player.kind) {
+                continue;
+            }
             if resolved.team_check && !player.is_enemy {
                 continue;
             }
@@ -99,7 +106,17 @@ impl Aimbot {
             } else {
                 f32::NAN
             };
-            // Evaluate enabled hitboxes in best-to-worst priority order (Head -> Chest -> Stomach -> Legs).
+            let min_damage = crate::core::damage::effective_min_damage(
+                aim.min_damage,
+                std::array::from_fn(|index| {
+                    player.hitboxes[index]?;
+                    snap.weapon_damage.estimate(
+                        player.kind == crate::core::target_kind::TargetKind::Player
+                            && index == HitboxKind::Head.index(),
+                        Some(Default::default()),
+                    )
+                }),
+            );
             for kind in HitboxKind::ALL {
                 let rank = kind.index();
                 let Some(sample) = player.hitboxes[rank] else {
@@ -110,7 +127,7 @@ impl Aimbot {
                         aim.auto_wall,
                         sample.visible,
                         sample.estimated_damage,
-                        aim.min_damage,
+                        min_damage,
                         effective_hp,
                     ) {
                         continue;
@@ -119,10 +136,18 @@ impl Aimbot {
                     continue;
                 }
 
-                // Automatically compensate exact snapshot age so moving targets stay dead-on.
-                let world_pt = prediction::extrapolate(sample.world, player.velocity, comp_secs);
-                let raw_world_pt =
-                    prediction::extrapolate(sample.raw_world, player.velocity, comp_secs);
+                let world_pt = prediction::extrapolate_accelerated(
+                    sample.world,
+                    player.velocity,
+                    player.acceleration,
+                    comp_secs,
+                );
+                let raw_world_pt = prediction::extrapolate_accelerated(
+                    sample.raw_world,
+                    player.velocity,
+                    player.acceleration,
+                    comp_secs,
+                );
                 let angle_deg = angle_between_deg(snap.cam_pos, snap.cam_forward, world_pt);
                 if angle_deg > max_fov {
                     continue;
@@ -150,6 +175,7 @@ impl Aimbot {
                         world_pt,
                         raw_world_pt,
                         velocity: player.velocity,
+                        acceleration: player.acceleration,
                     });
                 }
                 if !is_rage {
@@ -178,6 +204,7 @@ impl Aimbot {
                 chosen.world_pt,
                 chosen.raw_world_pt,
                 chosen.velocity,
+                chosen.acceleration,
                 aim.prediction,
             )));
             return;
@@ -201,32 +228,6 @@ impl Aimbot {
     }
 }
 
-fn angle_between_deg(origin: Vec3, forward: Vec3, target: Vec3) -> f32 {
-    let Some(dir) = target.sub(origin).normalize() else {
-        return 0.0;
-    };
-    let Some(fwd) = forward.normalize() else {
-        return 180.0;
-    };
-    fwd.dot(dir).clamp(-1.0, 1.0).acos().to_degrees()
-}
-
-fn angular_fov_to_screen_radius(fov_deg: f32, cam_vfov_deg: f32, screen_h: f32) -> Option<f32> {
-    if fov_deg <= 0.0 || fov_deg >= 89.0 || cam_vfov_deg <= 1.0 || screen_h <= 0.0 {
-        return None;
-    }
-    let denom = (cam_vfov_deg * 0.5).to_radians().tan();
-    if denom <= 1e-4 {
-        return None;
-    }
-    let r = (screen_h * 0.5) * (fov_deg.to_radians().tan() / denom);
-    if r.is_finite() && r > 2.0 {
-        Some(r)
-    } else {
-        None
-    }
-}
-
 fn is_key_active(key: AimKey) -> bool {
     let vk = match key {
         AimKey::Always => return true,
@@ -236,45 +237,4 @@ fn is_key_active(key: AimKey) -> bool {
         AimKey::Alt => VK_LMENU.0 as i32,
     };
     unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn angular_fov_matches_3d_vector_angle() {
-        let origin = Vec3::default();
-        let forward = Vec3 {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        };
-        let straight = Vec3 {
-            x: 0.0,
-            y: 0.0,
-            z: 10.0,
-        };
-        let right = Vec3 {
-            x: 10.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let behind = Vec3 {
-            x: 0.0,
-            y: 0.0,
-            z: -10.0,
-        };
-
-        assert!(angle_between_deg(origin, forward, straight) < 1e-3);
-        assert!((angle_between_deg(origin, forward, right) - 90.0).abs() < 1e-2);
-        assert!((angle_between_deg(origin, forward, behind) - 180.0).abs() < 1e-2);
-    }
-
-    #[test]
-    fn screen_radius_scales_with_camera_fov() {
-        let r = angular_fov_to_screen_radius(30.0, 60.0, 1080.0).unwrap();
-        assert!((r - 540.0).abs() < 1e-2);
-        assert!(angular_fov_to_screen_radius(120.0, 60.0, 1080.0).is_none());
-    }
 }

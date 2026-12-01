@@ -41,7 +41,7 @@ impl ThirdPerson {
                         || !sdk
                             .unity
                             .component_game_object(api, renderer)
-                            .and_then(|go| sdk.unity.game_object_active_in_hierarchy(api, go))
+                            .and_then(|go| sdk.unity.game_object_active(api, go))
                             .unwrap_or(false)
                     {
                         continue;
@@ -52,12 +52,7 @@ impl ThirdPerson {
                         .is_some_and(|t| {
                             visual.draw(api, renderer, t, &context, &mut self.resources)
                         });
-                    sdk.unity.set_renderer_state(
-                        api,
-                        renderer,
-                        !drawn && !scene.weapon_arms.contains(&renderer),
-                        shadow,
-                    );
+                    sdk.unity.set_renderer_state(api, renderer, false, shadow);
                     if drawn {
                         self.hidden_weapon.insert(renderer as usize);
                     } else {

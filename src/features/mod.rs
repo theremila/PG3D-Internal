@@ -1,6 +1,7 @@
 pub mod aim;
 pub mod air_strafer;
 pub mod auto_fire;
+pub mod automation;
 pub mod esp;
 pub mod third_person;
 
@@ -21,3 +22,5 @@ impl FeatureManager {
     }
 }
 pub mod view_model;
+
+pub mod infinite_jump;

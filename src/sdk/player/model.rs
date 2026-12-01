@@ -33,6 +33,10 @@ impl PlayerSdk {
         self.skin_component(player, self.control_off)
     }
 
+    pub fn animation_camera(&self, player: Object) -> Option<Object> {
+        read_obj(self.control(player)?, self.camera_off)
+    }
+
     pub fn character(&self, player: Object) -> Option<Object> {
         self.skin_component(player, self.character_off)
     }

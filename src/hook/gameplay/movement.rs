@@ -13,6 +13,29 @@ pub(super) unsafe extern "C" fn detour_character_move(
     if this as usize != h.local_character.load(Ordering::Relaxed) {
         return unsafe { original(this, motion, method_info) };
     }
+    if INSTALLED.load(Ordering::Acquire) {
+        let enabled = {
+            let cfg = config::global().read();
+            cfg.player.infinite_jump && !cfg.menu_open
+        };
+        if enabled
+            && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk())
+            && let (Some(grounded), Some(dt), Some(frame)) = (
+                sdk.unity.character_grounded(api, this),
+                sdk.unity.delta_time(api),
+                sdk.unity.frame_count(api),
+            )
+        {
+            use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+            let held = unsafe { GetAsyncKeyState(0x20) as u16 & 0x8000 != 0 };
+            motion.y = h
+                .infinite_jump
+                .lock()
+                .apply(motion.y, dt, frame, grounded, held);
+        } else {
+            h.infinite_jump.lock().reset();
+        }
+    }
     let (enabled, speed_limit) = {
         let cfg = config::global().read();
         (

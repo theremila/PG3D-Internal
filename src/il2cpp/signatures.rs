@@ -14,29 +14,64 @@ impl Il2CppApi {
         name: &str,
         parameters: &[&str],
     ) -> Option<Method> {
-        let method = self.method_from_name(class, name, parameters.len() as i32)?;
         let module = memory::get_module_handle("GameAssembly.dll")?;
+        let methods: unsafe extern "C" fn(Class, *mut *mut c_void) -> Method = unsafe {
+            transmute(memory::get_proc_address(
+                module,
+                "il2cpp_class_get_methods",
+            )?)
+        };
+        let parent: unsafe extern "C" fn(Class) -> Class =
+            unsafe { transmute(memory::get_proc_address(module, "il2cpp_class_get_parent")?) };
+        let method_name: unsafe extern "C" fn(Method) -> *const i8 =
+            unsafe { transmute(memory::get_proc_address(module, "il2cpp_method_get_name")?) };
+        let count: unsafe extern "C" fn(Method) -> u32 = unsafe {
+            transmute(memory::get_proc_address(
+                module,
+                "il2cpp_method_get_param_count",
+            )?)
+        };
         let parameter: unsafe extern "C" fn(Method, u32) -> Il2CppType =
             unsafe { transmute(memory::get_proc_address(module, "il2cpp_method_get_param")?) };
         let free: unsafe extern "C" fn(*mut c_void) =
             unsafe { transmute(memory::get_proc_address(module, "il2cpp_free")?) };
-        for (index, expected) in parameters.iter().enumerate() {
-            let ty = unsafe { parameter(method, index as u32) };
-            if ty.is_null() {
-                return None;
+        let mut current = class;
+        while !current.is_null() {
+            let mut iter = std::ptr::null_mut();
+            loop {
+                let method = unsafe { methods(current, &mut iter) };
+                if method.is_null() {
+                    break;
+                }
+                let actual_name = unsafe { method_name(method) };
+                if actual_name.is_null()
+                    || unsafe { CStr::from_ptr(actual_name) }.to_bytes() != name.as_bytes()
+                    || unsafe { count(method) } as usize != parameters.len()
+                {
+                    continue;
+                }
+                let matches = parameters.iter().enumerate().all(|(index, expected)| {
+                    let ty = unsafe { parameter(method, index as u32) };
+                    if ty.is_null() {
+                        return false;
+                    }
+                    let actual = unsafe { (self.type_get_name)(ty) };
+                    if actual.is_null() {
+                        return false;
+                    }
+                    let matches =
+                        unsafe { CStr::from_ptr(actual) }.to_bytes() == expected.as_bytes();
+                    unsafe {
+                        free(actual.cast_mut().cast());
+                    }
+                    matches
+                });
+                if matches {
+                    return Some(method);
+                }
             }
-            let name = unsafe { (self.type_get_name)(ty) };
-            if name.is_null() {
-                return None;
-            }
-            let matches = unsafe { CStr::from_ptr(name) }.to_bytes() == expected.as_bytes();
-            unsafe {
-                free(name.cast_mut().cast());
-            }
-            if !matches {
-                return None;
-            }
+            current = unsafe { parent(current) };
         }
-        Some(method)
+        None
     }
 }

@@ -12,12 +12,15 @@ const RATE_LIMIT: Duration = Duration::from_secs(2);
 #[repr(usize)]
 pub enum DiagChannel {
     ThirdPerson = 0,
-    Pose = 1,
-    WeaponVisual = 2,
-    ShotTrace = 3,
+    WeaponVisual = 1,
+    ShotTrace = 2,
+    Respawn = 3,
+    NativeAnimation = 4,
+    ResultFlow = 5,
+    ResultWindow = 6,
 }
 
-const CHANNEL_COUNT: usize = 4;
+const CHANNEL_COUNT: usize = 7;
 
 pub fn record(channel: DiagChannel, message: impl FnOnce() -> String) {
     static CLOCKS: OnceLock<Mutex<[Option<Instant>; CHANNEL_COUNT]>> = OnceLock::new();
@@ -31,7 +34,11 @@ pub fn record(channel: DiagChannel, message: impl FnOnce() -> String) {
     }
     clocks[idx] = Some(now);
     drop(clocks);
+    record_event(message);
+}
 
+/// Sparse state-transition events must not be lost to the per-frame rate limiter.
+pub fn record_event(message: impl FnOnce() -> String) {
     let Ok(appdata) = std::env::var("APPDATA") else {
         return;
     };

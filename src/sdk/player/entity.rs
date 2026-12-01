@@ -63,6 +63,18 @@ impl PlayerSdk {
         if ptr == 0 { None } else { Some(ptr as Object) }
     }
 
+    /// Confirm a live damageable state; missing metadata never counts as alive.
+    pub fn is_alive(&self, api: &Il2CppApi, player: Object) -> bool {
+        if player.is_null() {
+            return false;
+        }
+        let (Some(damageable), Some(method)) = (self.damageable(player), self.damageable_is_dead)
+        else {
+            return false;
+        };
+        (unsafe { api.unbox::<bool>(api.invoke(method, damageable, &mut [])) }) == Some(false)
+    }
+
     pub fn is_dead(&self, api: &Il2CppApi, player: Object) -> bool {
         let (Some(dmg), Some(method)) = (self.damageable(player), self.damageable_is_dead) else {
             return false;

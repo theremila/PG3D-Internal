@@ -9,4 +9,5 @@ pub use types::{Bounds, Ray, Vec2};
 pub use vector::Vec3;
 
 #[cfg(test)]
+#[path = "../../tests/math/operations.rs"]
 mod tests;
