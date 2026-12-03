@@ -6,6 +6,7 @@ pub struct MiscConfig {
     pub watermark: bool,
     pub automation: AutomationConfig,
     pub no_scope_sensitivity_reduction: bool,
+    pub hit_sound: HitSoundConfig,
 }
 
 impl Default for MiscConfig {
@@ -14,6 +15,59 @@ impl Default for MiscConfig {
             watermark: true,
             automation: AutomationConfig::default(),
             no_scope_sensitivity_reduction: false,
+            hit_sound: HitSoundConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HitSoundKind {
+    #[default]
+    Cod,
+    Bameware,
+    Click,
+    Bell,
+    Bubble,
+    Minecraft,
+}
+
+impl HitSoundKind {
+    pub const ALL: [Self; 6] = [
+        Self::Cod,
+        Self::Bameware,
+        Self::Click,
+        Self::Bell,
+        Self::Bubble,
+        Self::Minecraft,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cod => "COD",
+            Self::Bameware => "Bameware",
+            Self::Click => "Click",
+            Self::Bell => "Bell",
+            Self::Bubble => "Bubble",
+            Self::Minecraft => "Minecraft",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HitSoundConfig {
+    pub enabled: bool,
+    pub sound: HitSoundKind,
+    pub volume: f32,
+}
+
+impl Default for HitSoundConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            sound: HitSoundKind::Cod,
+            volume: 0.7,
         }
     }
 }

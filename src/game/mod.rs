@@ -11,4 +11,5 @@ pub mod automation;
 
 pub mod world;
 
+pub mod hit_sound;
 pub mod motion;

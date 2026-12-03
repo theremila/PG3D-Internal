@@ -3,6 +3,9 @@
 pub mod target_kind;
 mod core {
     pub use crate::target_kind;
+    pub mod config {
+        pub use crate::misc::HitSoundKind;
+    }
     pub mod constants {
         pub mod colors {
             pub const ENEMY: [f32; 4] = [1.0, 0.0, 0.0, 1.0];
@@ -23,6 +26,11 @@ mod esp;
 #[cfg(test)]
 #[path = "esp.rs"]
 mod esp_tests;
+#[path = "../../src/core/hit_sound.rs"]
+mod hit_sound;
+#[cfg(test)]
+#[path = "hit_sound.rs"]
+mod hit_sound_tests;
 #[path = "../../src/core/config/misc.rs"]
 mod misc;
 #[path = "../../src/core/config/weapon.rs"]

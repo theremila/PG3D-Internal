@@ -21,3 +21,4 @@ pub mod progression;
 pub mod map_catalog;
 
 pub mod double_tap;
+pub mod hit_sound;

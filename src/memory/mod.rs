@@ -1,13 +1,29 @@
 use std::ffi::{CStr, CString, c_void};
 
 use hudhook::windows::Win32::Foundation::HMODULE;
-use hudhook::windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+use hudhook::windows::Win32::System::LibraryLoader::{
+    GetModuleHandleA, GetProcAddress, LoadLibraryA,
+};
 use hudhook::windows::core::PCSTR;
 
 /// Returns the base handle of a loaded module by ANSI name (e.g. `"GameAssembly.dll"`).
 pub fn get_module_handle(name: &str) -> Option<HMODULE> {
     let c_name = CString::new(name).ok()?;
     let handle = unsafe { GetModuleHandleA(PCSTR(c_name.as_ptr().cast())) }.ok()?;
+    if handle.is_invalid() {
+        None
+    } else {
+        Some(handle)
+    }
+}
+
+/// Loads (or retrieves) a module by ANSI name (e.g. `"winmm.dll"`).
+pub fn load_library(name: &str) -> Option<HMODULE> {
+    if let Some(handle) = get_module_handle(name) {
+        return Some(handle);
+    }
+    let c_name = CString::new(name).ok()?;
+    let handle = unsafe { LoadLibraryA(PCSTR(c_name.as_ptr().cast())) }.ok()?;
     if handle.is_invalid() {
         None
     } else {

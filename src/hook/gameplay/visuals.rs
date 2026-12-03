@@ -26,6 +26,43 @@ pub(super) unsafe extern "C" fn detour_set_fov(
     unsafe { (h.set_fov_orig)(cam, value, method_info) };
 }
 
+pub(super) unsafe extern "C" fn detour_hitmarker_2(
+    this: Object,
+    a: bool,
+    b: bool,
+    method_info: *const c_void,
+) {
+    let _guard = CallGuard::enter();
+    let Some(h) = HOOKS.get() else {
+        return;
+    };
+    if INSTALLED.load(Ordering::Acquire) {
+        crate::game::hit_sound::play_on_hit();
+    }
+    if let Some(original) = h.hitmarker_2_orig {
+        unsafe { original(this, a, b, method_info) };
+    }
+}
+
+pub(super) unsafe extern "C" fn detour_hitmarker_3(
+    this: Object,
+    a: bool,
+    b: bool,
+    c: bool,
+    method_info: *const c_void,
+) {
+    let _guard = CallGuard::enter();
+    let Some(h) = HOOKS.get() else {
+        return;
+    };
+    if INSTALLED.load(Ordering::Acquire) {
+        crate::game::hit_sound::play_on_hit();
+    }
+    if let Some(original) = h.hitmarker_3_orig {
+        unsafe { original(this, a, b, c, method_info) };
+    }
+}
+
 pub(super) unsafe extern "C" fn detour_skin_late(this: Object, method_info: *const c_void) {
     let _guard = CallGuard::enter();
     let Some(h) = HOOKS.get() else { return };

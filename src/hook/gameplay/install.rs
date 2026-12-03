@@ -161,6 +161,10 @@ pub fn ensure_installed() {
             sdk.scope.as_ref().and_then(|scope| scope.sensitivity_ptr),
             scope::detour_sensitivity
         );
+        let hitmarker_2_orig =
+            optional_hook!(FnHitmarker2, sdk.player.hitmarker_2_ptr, detour_hitmarker_2);
+        let hitmarker_3_orig =
+            optional_hook!(FnHitmarker3, sdk.player.hitmarker_3_ptr, detour_hitmarker_3);
         let disconnected_orig = optional_hook!(
             FnPlayerUpdate,
             sdk.automation.as_ref().and_then(|a| a.disconnected_ptr),
@@ -234,6 +238,8 @@ pub fn ensure_installed() {
             skin_late_orig,
             character_move_orig,
             scope_sensitivity_orig,
+            hitmarker_2_orig,
+            hitmarker_3_orig,
             disconnected_orig,
             connect_failed_orig,
             connection_failed_orig,
@@ -323,6 +329,7 @@ pub fn uninstall() -> bool {
     }
     commands::set_double_tap_available(false);
     commands::set_double_tap_rockets_available(false);
+    crate::game::hit_sound::stop();
     crate::game::anti_aim::set_network_available(false);
     set_silent_target(None);
     set_view_target(None);

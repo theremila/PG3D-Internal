@@ -71,6 +71,8 @@ pub struct PlayerSdk {
     skin_body_layer_off: Option<usize>,
     skin_head_obj_off: Option<usize>,
 
+    pub hitmarker_2_ptr: Option<*mut c_void>,
+    pub hitmarker_3_ptr: Option<*mut c_void>,
     damageable_is_dead: Option<Method>,
     damageable_is_enemy_to: Option<Method>,
     damageable_get_max_health: Option<Method>,
@@ -113,6 +115,7 @@ impl PlayerSdk {
         let anim_cls = game_cls("", "PlayerAnimationWrapper");
         let third_anim_cls = game_cls("", "ThirdPersonAnimationWrapper");
         let dmg_cls = game_cls("", "PlayerDamageable");
+        let crosshair_cls = game_cls("", "AimCrosshairController");
         let game_object_cls = api
             .find_image(api.domain_get(), "UnityEngine.CoreModule")
             .and_then(|img| api.class_from_name(img, "UnityEngine", "GameObject"));
@@ -201,6 +204,8 @@ impl PlayerSdk {
             skin_arms_off: field(skin_cls, "armsRoot"),
             skin_body_layer_off: field(skin_cls, "bodyLayer"),
             skin_head_obj_off: field(skin_cls, "headObj"),
+            hitmarker_2_ptr: method_ptr(crosshair_cls, "丅三业东丘丕业业丅", 2),
+            hitmarker_3_ptr: method_ptr(crosshair_cls, "业丙丝丛丂三丅上万", 3),
             damageable_is_dead: method(dmg_cls, "IsDead", 0),
             damageable_is_enemy_to: method(dmg_cls, "IsEnemyTo", 1),
             damageable_get_max_health: method(dmg_cls, "get_maxHealth", 0),

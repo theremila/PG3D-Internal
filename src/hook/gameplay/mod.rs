@@ -17,6 +17,8 @@ type FnConnectionFailure = unsafe extern "C" fn(Object, i32, *const c_void);
 type FnJoinFailure = unsafe extern "C" fn(Object, bool, *const c_void);
 type FnScopeValue = unsafe extern "C" fn(Object, *const c_void) -> f32;
 
+type FnHitmarker2 = unsafe extern "C" fn(Object, bool, bool, *const c_void);
+type FnHitmarker3 = unsafe extern "C" fn(Object, bool, bool, bool, *const c_void);
 type FnCharacterMove = unsafe extern "C" fn(Object, Vec3, *const c_void) -> i32;
 type FnSetFov = unsafe extern "C" fn(Object, f32, *const c_void);
 type FnSynchSerialize = unsafe extern "C" fn(Object, Object, *const c_void, *const c_void);
@@ -87,6 +89,8 @@ struct HookState {
     skin_late_orig: Option<FnPlayerUpdate>,
     character_move_orig: Option<FnCharacterMove>,
     scope_sensitivity_orig: Option<FnScopeValue>,
+    hitmarker_2_orig: Option<FnHitmarker2>,
+    hitmarker_3_orig: Option<FnHitmarker3>,
     disconnected_orig: Option<FnPlayerUpdate>,
     connect_failed_orig: Option<FnConnectionFailure>,
     connection_failed_orig: Option<FnConnectionFailure>,
@@ -159,7 +163,7 @@ use player::{detour_player_fixed_update, detour_player_update, detour_shoot_rock
 use raycasts::{detour_raycast, detour_raycast_all, detour_raycast_non_alloc};
 use targets::{aim_rocket_at_silent_target, auto_fire_active, begin_silent_cam, end_silent_cam};
 use visuals::{
-    detour_animation_fps_mode, detour_animation_late, detour_animation_tps_mode, detour_pre_cull,
-    detour_set_fov, detour_skin_late,
+    detour_animation_fps_mode, detour_animation_late, detour_animation_tps_mode,
+    detour_hitmarker_2, detour_hitmarker_3, detour_pre_cull, detour_set_fov, detour_skin_late,
 };
 use weapons::{detour_rocket_fixed_update, detour_rocket_update, detour_weapon_update};

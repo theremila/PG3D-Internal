@@ -208,5 +208,19 @@
     "dump": "Assembly-CSharp/Player_move_c.cs",
     "member": "丂丙不丌丝丒不丞丒",
     "declaration": "private void 丂丙不丌丝丒不丞丒() { }"
+  },
+  {
+    "role": "hitmarker_2",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/AimCrosshairController.cs",
+    "member": "丅三业东丘丕业业丅",
+    "declaration": "internal void 丅三业东丘丕业业丅(bool 上与丙丞世万且丁且, bool 丁一且业丆丑丝丝丂) { }"
+  },
+  {
+    "role": "hitmarker_3",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/AimCrosshairController.cs",
+    "member": "业丙丝丛丂三丅上万",
+    "declaration": "internal void 业丙丝丛丂三丅上万(bool 丄丛东不不世不一丘, bool 丗世丏下三丌下业三, bool 丁一且业丆丑丝丝丂 = false) { }"
   }
 ]

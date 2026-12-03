@@ -10,7 +10,7 @@ mod weapon;
 pub use aim::{AimConfig, AimKey, AimMode, AimProfile, HitboxKind, ResolvedAim, WeaponCategory};
 pub use anti_aim::{AntiAimConfig, AntiAimPitch, AntiAimYaw};
 pub use esp::{EspConfig, EspGroup};
-pub use misc::{AutoPlayMode, AutomationConfig, MiscConfig};
+pub use misc::{AutoPlayMode, AutomationConfig, HitSoundKind, MiscConfig};
 pub use player::PlayerConfig;
 use serde::{Deserialize, Serialize};
 pub use storage::{global, reload_into, save};
