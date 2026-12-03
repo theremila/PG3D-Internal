@@ -34,6 +34,9 @@ mod il2cpp {
                 _ => None,
             }
         }
+        pub fn field_offset_by_type(&self, _: usize, _: &str) -> Option<usize> {
+            None
+        }
         pub unsafe fn invoke(&self, _: Method, _: Object, _: &mut [Object]) -> Object {
             std::ptr::null_mut()
         }

@@ -50,6 +50,7 @@ pub struct EspConfig {
     pub teammates: EspGroup,
     pub pets: EspGroup,
     pub towers: EspGroup,
+    pub mobs: EspGroup,
     pub health_items: EspGroup,
     pub armor_items: EspGroup,
     pub ammo_items: EspGroup,
@@ -62,6 +63,7 @@ impl Default for EspConfig {
             teammates: EspGroup::new(colors::TEAMMATE),
             pets: EspGroup::new([1.0, 0.6, 0.2, 1.0]),
             towers: EspGroup::new([0.9, 0.3, 0.9, 1.0]),
+            mobs: EspGroup::new([0.98, 0.55, 0.2, 1.0]),
             health_items: EspGroup::new([0.3, 1.0, 0.3, 1.0]),
             armor_items: EspGroup::new([0.3, 0.6, 1.0, 1.0]),
             ammo_items: EspGroup::new([1.0, 0.85, 0.3, 1.0]),
@@ -70,35 +72,38 @@ impl Default for EspConfig {
     }
 }
 impl EspConfig {
-    pub fn groups(&self) -> [&EspGroup; 8] {
+    pub fn groups(&self) -> [&EspGroup; 9] {
         [
             &self.enemies,
             &self.teammates,
             &self.pets,
             &self.towers,
+            &self.mobs,
             &self.health_items,
             &self.armor_items,
             &self.ammo_items,
             &self.weapon_items,
         ]
     }
-    pub fn groups_mut(&mut self) -> [&mut EspGroup; 8] {
+    pub fn groups_mut(&mut self) -> [&mut EspGroup; 9] {
         [
             &mut self.enemies,
             &mut self.teammates,
             &mut self.pets,
             &mut self.towers,
+            &mut self.mobs,
             &mut self.health_items,
             &mut self.armor_items,
             &mut self.ammo_items,
             &mut self.weapon_items,
         ]
     }
-    pub const LABELS: [&'static str; 8] = [
+    pub const LABELS: [&'static str; 9] = [
         "Players / Enemies",
         "Teammates",
         "Pets",
         "Turrets / Towers",
+        "Campaign / Raid Mobs",
         "Health Items",
         "Armor Items",
         "Ammo Items",
@@ -123,6 +128,7 @@ impl<'de> Deserialize<'de> for EspConfig {
             "teammates",
             "pets",
             "towers",
+            "mobs",
             "health_items",
             "armor_items",
             "ammo_items",
@@ -149,7 +155,7 @@ impl<'de> Deserialize<'de> for EspConfig {
                 }
             }
             // The old global tracer flag affected living entities, not items.
-            if index < 4 && object.get("tracers").and_then(|v| v.as_bool()) == Some(true) {
+            if index < 5 && object.get("tracers").and_then(|v| v.as_bool()) == Some(true) {
                 fields
                     .entry("tracers")
                     .or_insert(serde_json::Value::Bool(true));

@@ -20,13 +20,14 @@ fn double_tap_is_opt_in_and_round_trips() {
 }
 
 #[test]
-fn two_shot_kill_is_opt_in_per_aim_profile() {
-    let default: super::AimProfile = serde_json::from_str("{}").unwrap();
-    assert!(!default.two_shot_kill);
-    let profile: super::AimProfile = serde_json::from_str(r#"{"two_shot_kill":true}"#).unwrap();
-    assert!(profile.two_shot_kill);
-    assert_eq!(
-        serde_json::to_value(profile).unwrap()["two_shot_kill"],
-        true
+fn removed_two_shot_kill_is_ignored_on_load_and_not_saved() {
+    let profile: super::AimProfile =
+        serde_json::from_str(r#"{"two_shot_kill":true,"fov":45.0}"#).unwrap();
+    assert_eq!(profile.fov, 45.0);
+    assert!(
+        serde_json::to_value(profile)
+            .unwrap()
+            .get("two_shot_kill")
+            .is_none()
     );
 }

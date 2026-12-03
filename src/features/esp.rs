@@ -31,6 +31,7 @@ pub fn render(ui: &Ui, cfg: &Config) {
         let group = match player.kind {
             crate::core::target_kind::TargetKind::Pet => &esp.pets,
             crate::core::target_kind::TargetKind::Tower => &esp.towers,
+            crate::core::target_kind::TargetKind::Mob => &esp.mobs,
             crate::core::target_kind::TargetKind::Player if player.is_enemy => &esp.enemies,
             _ => &esp.teammates,
         };

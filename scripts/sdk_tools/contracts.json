@@ -222,5 +222,12 @@
     "dump": "Assembly-CSharp/AimCrosshairController.cs",
     "member": "业丙丝丛丂三丅上万",
     "declaration": "internal void 业丙丝丛丂三丅上万(bool 丄丛东不不世不一丘, bool 丗世丏下三丌下业三, bool 丁一且业丆丑丝丝丂 = false) { }"
+  },
+  {
+    "role": "weapon_manager_instance",
+    "source": "src/sdk/player/mod.rs",
+    "dump": "Assembly-CSharp/WeaponManager.cs",
+    "member": "且且与不丐丑丑丂丟",
+    "declaration": "internal static WeaponManager 且且与不丐丑丑丂丟; //Field offset: 0x2C8"
   }
 ]

@@ -17,6 +17,9 @@ pub(super) fn detours()
         turret,
         classic_bonus,
         weapon_bonus,
+        fort_mob,
+        zombie,
+        campaign_bot,
     ]
 }
 macro_rules! detour {
@@ -42,6 +45,9 @@ detour!(pickup, 3);
 detour!(turret, 4);
 detour!(classic_bonus, 5);
 detour!(weapon_bonus, 6);
+detour!(fort_mob, 7);
+detour!(zombie, 8);
+detour!(campaign_bot, 9);
 fn observe(h: &HookState, object: Object, index: usize) {
     let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk()) else {
         return;
@@ -59,6 +65,7 @@ fn observe(h: &HookState, object: Object, index: usize) {
             _ => return,
         },
         3 | 6 => Kind::Item(ItemKind::Weapon),
+        7..=9 => Kind::Mob,
         5 => {
             use crate::sdk::world::bonus::{BonusKind, classic_kind};
             let kind = match class.bonus_kind(object).and_then(classic_kind) {

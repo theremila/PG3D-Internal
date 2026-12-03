@@ -202,14 +202,17 @@ pub fn ensure_installed() {
         });
         crate::core::diagnostics::record_event(|| {
             format!(
-                "[world] observer hooks pet={} tower={} bonus-pickup={} pickup={} turret={} classic-bonus={} weapon-bonus={}",
+                "[world] observer hooks pet={} tower={} bonus-pickup={} pickup={} turret={} classic-bonus={} weapon-bonus={} fort-mob={} zombie={} campaign-bot={}",
                 world_originals[0].is_some(),
                 world_originals[1].is_some(),
                 world_originals[2].is_some(),
                 world_originals[3].is_some(),
                 world_originals[4].is_some(),
                 world_originals[5].is_some(),
-                world_originals[6].is_some()
+                world_originals[6].is_some(),
+                world_originals[7].is_some(),
+                world_originals[8].is_some(),
+                world_originals[9].is_some()
             )
         });
         let input = input_block::InputHooks::create(sdk.unity.input_hooks);

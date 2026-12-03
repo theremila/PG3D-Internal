@@ -16,6 +16,8 @@ pub struct PlayerSdk {
     temp_invuln_off: Option<usize>,
 
     gui_instance_field: Option<Field>,
+    weapon_manager_field: Option<Field>,
+    weapon_manager_player_off: Option<usize>,
     fire_button_type: Option<usize>,
     right_fire_button_off: Option<usize>,
     get_component: Option<Method>,
@@ -116,6 +118,7 @@ impl PlayerSdk {
         let third_anim_cls = game_cls("", "ThirdPersonAnimationWrapper");
         let dmg_cls = game_cls("", "PlayerDamageable");
         let crosshair_cls = game_cls("", "AimCrosshairController");
+        let weapon_mgr_cls = game_cls("", "WeaponManager");
         let game_object_cls = api
             .find_image(api.domain_get(), "UnityEngine.CoreModule")
             .and_then(|img| api.class_from_name(img, "UnityEngine", "GameObject"));
@@ -133,6 +136,9 @@ impl PlayerSdk {
             is_immortal_method: api.method_from_name(player_cls, "与丟世丑专一丞丗上", 0),
             temp_invuln_off: api.field_offset(player_cls, "丛丞丆丗丙丈丟不丑"),
             gui_instance_field: gui_cls.and_then(|c| api.field_from_name(c, "丟丂丝丝上丑丝丙世")),
+            weapon_manager_field: weapon_mgr_cls
+                .and_then(|c| api.field_from_name(c, "且且与不丐丑丑丂丟")),
+            weapon_manager_player_off: field(weapon_mgr_cls, "myPlayerMoveC"),
             fire_button_type: button_cls
                 .and_then(|c| api.reflection_type(c))
                 .map(|obj| obj as usize),

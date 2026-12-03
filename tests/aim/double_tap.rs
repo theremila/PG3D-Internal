@@ -1,4 +1,4 @@
-use super::double_tap::dispatch_pair;
+use super::double_tap::{dispatch_pair, is_second_shot};
 use std::cell::Cell;
 
 #[test]
@@ -55,4 +55,13 @@ fn panic_restores_reentry_guard() {
     let mut shots = 0;
     dispatch_pair(true, || true, || shots += 1);
     assert_eq!(shots, 2);
+}
+
+#[test]
+fn second_shot_flag_is_active_only_during_second_emission() {
+    assert!(!is_second_shot());
+    let mut flags = Vec::new();
+    dispatch_pair(true, || true, || flags.push(is_second_shot()));
+    assert_eq!(flags, vec![false, true]);
+    assert!(!is_second_shot());
 }

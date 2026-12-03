@@ -19,6 +19,7 @@ use std::{
 pub enum Kind {
     Pet,
     Tower,
+    Mob,
     Item(ItemKind),
 }
 impl Kind {
@@ -26,6 +27,7 @@ impl Kind {
         match self {
             Self::Pet => Some(TargetKind::Pet),
             Self::Tower => Some(TargetKind::Tower),
+            Self::Mob => Some(TargetKind::Mob),
             Self::Item(_) => None,
         }
     }
@@ -33,6 +35,7 @@ impl Kind {
         match self {
             Self::Pet => "Pet",
             Self::Tower => "Tower",
+            Self::Mob => "Mob",
             Self::Item(ItemKind::Health) => "Health",
             Self::Item(ItemKind::Armor) => "Armor",
             Self::Item(ItemKind::Ammo) => "Ammo",
@@ -43,6 +46,7 @@ impl Kind {
         match self {
             Self::Pet => &cfg.esp.pets,
             Self::Tower => &cfg.esp.towers,
+            Self::Mob => &cfg.esp.mobs,
             Self::Item(ItemKind::Health) => &cfg.esp.health_items,
             Self::Item(ItemKind::Armor) => &cfg.esp.armor_items,
             Self::Item(ItemKind::Ammo) => &cfg.esp.ammo_items,

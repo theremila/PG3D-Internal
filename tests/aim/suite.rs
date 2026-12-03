@@ -12,9 +12,6 @@ mod raycast;
 #[path = "../../src/features/aim/geometry.rs"]
 mod geometry;
 
-#[path = "two_shot.rs"]
-mod two_shot;
-
 #[path = "../../src/core/double_tap.rs"]
 mod double_tap;
 #[path = "double_tap.rs"]

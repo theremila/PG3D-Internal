@@ -57,6 +57,20 @@ impl PlayerSdk {
         unsafe { memory::read::<u8>(skin + mine_off) != 0 }
     }
 
+    /// Reads `WeaponManager.sharedManager.myPlayerMoveC`, which reliably identifies the
+    /// local player across multiplayer, offline campaign, and raid modes.
+    pub fn local_player(&self, api: &Il2CppApi) -> Option<Object> {
+        let mgr = api.static_field_object(self.weapon_manager_field?)?;
+        let ptr = unsafe { memory::read::<usize>(mgr as usize + self.weapon_manager_player_off?) };
+        (ptr != 0).then_some(ptr as Object)
+    }
+
+    /// Checks whether `player` is the local player in both online (`SkinName.isMine`)
+    /// and offline campaign/raid (`WeaponManager.myPlayerMoveC`) modes.
+    pub fn is_local_with(&self, api: &Il2CppApi, player: Object) -> bool {
+        !player.is_null() && (self.is_local(player) || self.local_player(api) == Some(player))
+    }
+
     fn damageable(&self, player: Object) -> Option<Object> {
         let off = self.damageable_off?;
         let ptr = unsafe { memory::read::<usize>(player as usize + off) };

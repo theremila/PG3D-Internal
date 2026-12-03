@@ -158,8 +158,9 @@ impl PlayerRegistry {
         let local_ptr = self
             .players
             .iter()
-            .find(|p| sdk.player.is_local(p.ptr as Object))
+            .find(|p| sdk.player.is_local_with(api, p.ptr as Object))
             .map(|p| p.ptr)
+            .or_else(|| sdk.player.local_player(api).map(|p| p as usize))
             .unwrap_or(0);
         let local_obj = if local_ptr == 0 {
             ptr::null_mut()

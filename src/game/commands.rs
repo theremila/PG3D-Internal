@@ -1,4 +1,5 @@
 //! The render thread publishes intent; game-thread hooks read it. No engine calls.
+use crate::core::double_tap;
 use crate::game::prediction;
 use crate::unity::Vec3;
 use parking_lot::RwLock;
@@ -9,14 +10,22 @@ const SILENT_TTL: Duration = Duration::from_millis(120);
 const MAX_SUBFRAME_COMP_SECS: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy)]
-pub struct SilentTarget {
-    pub shot_origin: Vec3,
+pub struct AimPoint {
     /// Predicted aim point (with lead/arc from snapshot ballistics) for hitscan & camera aim.
     pub target: Vec3,
     /// Unpredicted raw world hitbox point so rocket/lob launches solve exact muzzle ballistics.
     pub raw_target: Vec3,
     pub velocity: Vec3,
     pub acceleration: Vec3,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SilentTarget {
+    pub shot_origin: Vec3,
+    pub primary: AimPoint,
+    /// Optional second target used during the second bullet of a double-tap when the
+    /// primary target is already a guaranteed one-bullet kill.
+    pub followup: Option<AimPoint>,
     pub prediction_enabled: bool,
     pub updated_at: Instant,
 }
@@ -24,24 +33,30 @@ pub struct SilentTarget {
 impl SilentTarget {
     pub fn new(
         shot_origin: Vec3,
-        target: Vec3,
-        raw_target: Vec3,
-        velocity: Vec3,
-        acceleration: Vec3,
+        primary: AimPoint,
+        followup: Option<AimPoint>,
         prediction_enabled: bool,
     ) -> Self {
         Self {
             shot_origin,
-            target,
-            raw_target,
-            velocity,
-            acceleration,
+            primary,
+            followup,
             prediction_enabled,
             updated_at: Instant::now(),
         }
     }
 
-    fn compensate(&self, point: Vec3) -> Option<Vec3> {
+    fn active_point(&self) -> AimPoint {
+        if double_tap::is_second_shot()
+            && let Some(followup) = self.followup
+        {
+            followup
+        } else {
+            self.primary
+        }
+    }
+
+    fn compensate(&self, point: Vec3, active: AimPoint) -> Option<Vec3> {
         let elapsed = self.updated_at.elapsed();
         if elapsed > SILENT_TTL {
             return None;
@@ -49,20 +64,30 @@ impl SilentTarget {
         let dt = elapsed.as_secs_f32().min(MAX_SUBFRAME_COMP_SECS);
         Some(prediction::extrapolate_accelerated(
             point,
-            self.velocity,
-            self.acceleration,
+            active.velocity,
+            active.acceleration,
             dt,
         ))
     }
 
+    pub fn active_velocity(&self) -> Vec3 {
+        self.active_point().velocity
+    }
+
+    pub fn active_acceleration(&self) -> Vec3 {
+        self.active_point().acceleration
+    }
+
     /// Returns the target position compensated for elapsed time since publication.
     pub fn live_target(&self) -> Option<Vec3> {
-        self.compensate(self.target)
+        let active = self.active_point();
+        self.compensate(active.target, active)
     }
 
     /// Returns the unpredicted hitbox position compensated for sub-frame elapsed time.
     pub fn live_raw_target(&self) -> Option<Vec3> {
-        self.compensate(self.raw_target)
+        let active = self.active_point();
+        self.compensate(active.raw_target, active)
     }
 }
 
@@ -115,9 +140,11 @@ pub fn double_tap_available() -> bool {
 
 static DOUBLE_TAP_ROCKETS_AVAILABLE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
 pub fn set_double_tap_rockets_available(available: bool) {
     DOUBLE_TAP_ROCKETS_AVAILABLE.store(available, std::sync::atomic::Ordering::Release);
 }
+
 pub fn double_tap_rockets_available() -> bool {
     DOUBLE_TAP_ROCKETS_AVAILABLE.load(std::sync::atomic::Ordering::Acquire)
 }

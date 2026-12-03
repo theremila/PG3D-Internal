@@ -10,23 +10,32 @@ use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::{
 
 use crate::core::config::{AimKey, Config, HitboxKind};
 use crate::core::constants::colors;
-use crate::core::damage::{RageScore, accepts_rage_hit, planned_shot_damage};
-use crate::game::commands;
+use crate::core::damage::{RageScore, accepts_rage_hit};
+use crate::game::commands::{self, AimPoint, SilentTarget};
 use crate::game::prediction;
 use crate::game::snapshots;
 use crate::ui::render::DrawUtil;
-use crate::unity::Vec3;
 
 const AUTO_FIRE_ANGLE_TOLERANCE_DEG: f32 = 1.5;
 const MAX_SUBFRAME_COMP_SECS: f32 = 0.05;
 
+#[derive(Clone, Copy)]
 struct AimCandidate {
     score: RageScore,
     screen_pt: Option<[f32; 2]>,
-    world_pt: Vec3,
-    raw_world_pt: Vec3,
-    velocity: Vec3,
-    acceleration: Vec3,
+    point: AimPoint,
+}
+
+impl AimCandidate {
+    fn is_better_than(&self, other: &Self, is_rage: bool) -> bool {
+        if is_rage {
+            self.score.is_better_than(other.score)
+        } else {
+            self.score.hitbox_rank < other.score.hitbox_rank
+                || (self.score.hitbox_rank == other.score.hitbox_rank
+                    && self.score.angle_deg < other.score.angle_deg)
+        }
+    }
 }
 
 #[derive(Default)]
@@ -90,6 +99,7 @@ impl Aimbot {
         let vis_check = aim.effective_vis_check();
         let max_fov = aim.fov.clamp(1.0, 180.0);
         let mut best: Option<AimCandidate> = None;
+        let mut second_best: Option<AimCandidate> = None;
 
         for player in &snap.players {
             if !aim.targets.allows(player.kind) {
@@ -117,16 +127,14 @@ impl Aimbot {
                     )
                 }),
             );
+
+            let mut entity_best: Option<AimCandidate> = None;
             for kind in HitboxKind::ALL {
                 let rank = kind.index();
                 let Some(sample) = player.hitboxes[rank] else {
                     continue;
                 };
-                let shot_damage = planned_shot_damage(
-                    sample.estimated_damage,
-                    effective_hp,
-                    aim.two_shot_kill && cfg.weapon.double_tap && snap.double_tap_available,
-                );
+                let shot_damage = sample.estimated_damage;
                 if is_rage {
                     if !accepts_rage_hit(
                         aim.auto_wall,
@@ -158,34 +166,38 @@ impl Aimbot {
                     continue;
                 }
 
-                let score = RageScore::new(
-                    sample.visible,
-                    shot_damage.unwrap_or(0.0),
-                    effective_hp,
-                    rank,
-                    angle_deg,
-                );
-                let is_better = match &best {
-                    None => true,
-                    Some(prev) if is_rage => score.is_better_than(prev.score),
-                    Some(prev) => {
-                        rank < prev.score.hitbox_rank
-                            || (rank == prev.score.hitbox_rank && angle_deg < prev.score.angle_deg)
-                    }
-                };
-                if is_better {
-                    best = Some(AimCandidate {
-                        score,
-                        screen_pt: sample.screen,
-                        world_pt,
-                        raw_world_pt,
+                let candidate = AimCandidate {
+                    score: RageScore::new(
+                        sample.visible,
+                        shot_damage.unwrap_or(0.0),
+                        effective_hp,
+                        rank,
+                        angle_deg,
+                    ),
+                    screen_pt: sample.screen,
+                    point: AimPoint {
+                        target: world_pt,
+                        raw_target: raw_world_pt,
                         velocity: player.velocity,
                         acceleration: player.acceleration,
-                    });
+                    },
+                };
+                if entity_best.is_none_or(|prev| candidate.is_better_than(&prev, is_rage)) {
+                    entity_best = Some(candidate);
                 }
                 if !is_rage {
                     break;
                 }
+            }
+
+            let Some(candidate) = entity_best else {
+                continue;
+            };
+            if best.is_none_or(|prev| candidate.is_better_than(&prev, is_rage)) {
+                second_best = best;
+                best = Some(candidate);
+            } else if second_best.is_none_or(|prev| candidate.is_better_than(&prev, is_rage)) {
+                second_best = Some(candidate);
             }
         }
 
@@ -204,12 +216,17 @@ impl Aimbot {
         if is_silent {
             self.reset();
             commands::set_fire_target_from_snapshot(is_auto_fire, updated_at);
-            commands::set_silent_target(Some(commands::SilentTarget::new(
+            // If one bullet kills the primary target, route the second double-tap bullet
+            // directly into the next best target instead of wasting it on a dead body.
+            let followup = if chosen.score.lethal && cfg.weapon.double_tap {
+                second_best.map(|second| second.point)
+            } else {
+                None
+            };
+            commands::set_silent_target(Some(SilentTarget::new(
                 snap.shot_origin,
-                chosen.world_pt,
-                chosen.raw_world_pt,
-                chosen.velocity,
-                chosen.acceleration,
+                chosen.point,
+                followup,
                 aim.prediction,
             )));
             return;
@@ -222,7 +239,7 @@ impl Aimbot {
             updated_at,
         );
         commands::set_view_target(Some((
-            chosen.world_pt,
+            chosen.point.target,
             (aim.speed / 100.0).clamp(0.01, 1.0),
         )));
     }

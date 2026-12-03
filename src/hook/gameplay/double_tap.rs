@@ -12,7 +12,7 @@ fn can_repeat(h: &HookState, player: Object, weapon: Object) -> bool {
             .api()
             .zip(h.runtime.sdk())
             .is_some_and(|(api, sdk)| {
-                sdk.player.is_local(player)
+                sdk.player.is_local_with(api, player)
                     && !sdk.player.is_dead(api, player)
                     && sdk
                         .player
@@ -20,6 +20,24 @@ fn can_repeat(h: &HookState, player: Object, weapon: Object) -> bool {
                         .or_else(|| sdk.player.current_weapon(player))
                         == Some(weapon)
             })
+}
+
+/// Re-applies weapon and player modifiers synchronously before each double-tap shot
+/// so spread/recoil accumulated by the first shot never leaks into the second bullet.
+fn reapply_weapon_mods(h: &HookState, weapon: Object) {
+    if weapon.is_null() {
+        return;
+    }
+    let Some(sdk) = h.runtime.sdk() else {
+        return;
+    };
+    let (weapon_cfg, player_cfg) = {
+        let cfg = config::global().read();
+        (cfg.weapon, cfg.player)
+    };
+    if weapon_cfg.any_active() || player_cfg.any_weapon_attr_active() {
+        sdk.weapon.apply_mods(weapon, &weapon_cfg, &player_cfg);
+    }
 }
 
 unsafe fn emit(index: usize, player: Object, weapon: Object, method: *const c_void) {
@@ -31,13 +49,18 @@ unsafe fn emit(index: usize, player: Object, weapon: Object, method: *const c_vo
         return;
     };
     let enabled = !weapon.is_null() && can_repeat(h, player, weapon);
-    let saved_cam = if enabled { begin_silent_cam(h) } else { None };
     crate::core::double_tap::dispatch_pair(
         enabled,
         || can_repeat(h, player, weapon),
-        || unsafe { original(player, weapon, method) },
+        || {
+            if enabled {
+                reapply_weapon_mods(h, weapon);
+            }
+            let saved_cam = if enabled { begin_silent_cam(h) } else { None };
+            unsafe { original(player, weapon, method) };
+            end_silent_cam(h, saved_cam);
+        },
     );
-    end_silent_cam(h, saved_cam);
 }
 
 macro_rules! emission_detour {
@@ -74,6 +97,7 @@ pub(super) unsafe extern "C" fn rocket_move_next(iterator: Object, method: *cons
         if !scope.outermost() || !can_repeat(h, owner, weapon) {
             return None;
         }
+        reapply_weapon_mods(h, weapon);
         sdk.weapon.rocket_pair.as_ref()?.begin(api, weapon, state)
     });
     let result = unsafe { original(iterator, method) };
@@ -97,6 +121,13 @@ pub(super) unsafe extern "C" fn continuous(player: Object, method: *const c_void
     crate::core::double_tap::dispatch_pair(
         enabled,
         || weapon.is_some_and(|weapon| can_repeat(h, player, weapon)),
-        || unsafe { original(player, method) },
+        || {
+            if enabled && let Some(weapon) = weapon {
+                reapply_weapon_mods(h, weapon);
+            }
+            let saved_cam = if enabled { begin_silent_cam(h) } else { None };
+            unsafe { original(player, method) };
+            end_silent_cam(h, saved_cam);
+        },
     );
 }

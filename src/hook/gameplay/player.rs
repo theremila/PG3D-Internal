@@ -12,7 +12,11 @@ pub(super) unsafe extern "C" fn detour_player_update(this: Object, method_info: 
     if active {
         h.input.sync_on_main_thread(h.runtime.api());
     }
-    let is_local = active && h.runtime.sdk().is_some_and(|sdk| sdk.player.is_local(this));
+    let is_local = active
+        && h.runtime
+            .api()
+            .zip(h.runtime.sdk())
+            .is_some_and(|(api, sdk)| sdk.player.is_local_with(api, this));
 
     if is_local && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk()) {
         sync_local_state(h, api, sdk, this);
@@ -161,7 +165,11 @@ pub(super) unsafe extern "C" fn detour_player_fixed_update(
     };
 
     let active = INSTALLED.load(Ordering::Acquire);
-    let is_local = active && h.runtime.sdk().is_some_and(|sdk| sdk.player.is_local(this));
+    let is_local = active
+        && h.runtime
+            .api()
+            .zip(h.runtime.sdk())
+            .is_some_and(|(api, sdk)| sdk.player.is_local_with(api, this));
     if is_local && let (Some(api), Some(sdk)) = (h.runtime.api(), h.runtime.sdk()) {
         // Rotate every queued rocket/lobbed projectile along its exact ballistic arc
         // immediately before `Player_move_c::FixedUpdate` applies `Rigidbody.AddForce`.
@@ -191,7 +199,11 @@ pub(super) unsafe extern "C" fn detour_shoot_rocket(
     };
 
     let active = INSTALLED.load(Ordering::Acquire);
-    let is_local = active && h.runtime.sdk().is_some_and(|sdk| sdk.player.is_local(this));
+    let is_local = active
+        && h.runtime
+            .api()
+            .zip(h.runtime.sdk())
+            .is_some_and(|(api, sdk)| sdk.player.is_local_with(api, this));
     let saved_cam = if is_local { begin_silent_cam(h) } else { None };
 
     if let Some(orig) = h.shoot_rocket_orig {
