@@ -175,11 +175,15 @@ Only local, live-player attacks are modified. Menu opening, unloading or a weapo
 change can cancel a second synchronous emission. A pending initial rocket delay
 continues under native coroutine ownership.
 
-Aim's Two-Shot Kill option counts the pair only when Double Tap is enabled,
-the applicable hooks are enabled, target health is known, and two estimated hits
-are lethal while one is not. It does not recursively divide health or submit
-extra fire commands. Damage estimates still depend on native modifiers and server
-behavior. Host tests establish bounded dispatch, nested suppression, cancellation,
-unwind cleanup, resource restoration and configuration compatibility. Runtime
-verification must check actual hit credit and projectile launches; these tests do
-not establish compatibility with every weapon or a newly added emission path.
+The former Two-Shot Kill setting is removed; old config values are ignored.
+Silent aim publishes a follow-up point on a different entity when the primary
+hit is estimated to be lethal and Double Tap is enabled. A thread-local second
+emission flag selects that point during the second `dispatch_pair` call. Weapon
+modifiers and silent camera alignment are reapplied before each emission. Rocket
+pairs use their native iterator and do not enter that second-emission flag.
+Damage estimates still depend on native modifiers and server behavior.
+
+Host tests establish bounded dispatch, nested suppression, cancellation, unwind
+cleanup, resource restoration and configuration compatibility. Runtime verification
+must check actual hit credit and projectile launches; these tests do not establish
+compatibility with every weapon or a newly added emission path.
