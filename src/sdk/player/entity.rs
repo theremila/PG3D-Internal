@@ -234,4 +234,24 @@ impl PlayerSdk {
         }
         unity.text_mesh_text(api, text_mesh as Object)
     }
+
+    /// Reads PG3D's native jump rise/fall multipliers and vertical velocity clamps
+    /// from `FirstPersonControlSharp` for double-jump-accurate infinite jump physics.
+    pub fn jump_physics(&self, player: Object) -> (f32, f32, f32, f32) {
+        let Some(control) = self.control(player) else {
+            return (1.0, 1.0, -35.0, 35.0);
+        };
+        let base = control as usize;
+        let read_f32 = |off: Option<usize>, default: f32| {
+            off.map(|o| unsafe { memory::read::<f32>(base + o) })
+                .filter(|v| v.is_finite())
+                .unwrap_or(default)
+        };
+        (
+            read_f32(self.jump_up_mult_off, 1.0),
+            read_f32(self.fall_mult_off, 1.0),
+            read_f32(self.max_neg_vy_off, -35.0),
+            read_f32(self.max_pos_vy_off, 35.0),
+        )
+    }
 }

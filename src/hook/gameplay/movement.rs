@@ -28,10 +28,22 @@ pub(super) unsafe extern "C" fn detour_character_move(
         {
             use hudhook::windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
             let held = unsafe { GetAsyncKeyState(0x20) as u16 & 0x8000 != 0 };
+            let local = h.local_player.load(Ordering::Relaxed) as Object;
+            let (jump_up_mult, fall_mult, max_neg_vy, max_pos_vy) = if !local.is_null() {
+                sdk.player.jump_physics(local)
+            } else {
+                (1.0, 1.0, -35.0, 35.0)
+            };
+            let physics = crate::features::infinite_jump::JumpPhysics {
+                jump_up_mult,
+                fall_mult,
+                max_neg_vy,
+                max_pos_vy,
+            };
             motion.y = h
                 .infinite_jump
                 .lock()
-                .apply(motion.y, dt, frame, grounded, held);
+                .apply(motion.y, dt, frame, grounded, held, physics);
         } else {
             h.infinite_jump.lock().reset();
         }
