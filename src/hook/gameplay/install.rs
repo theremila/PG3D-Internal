@@ -294,6 +294,7 @@ pub fn ensure_installed() {
             }
             h.input.enable_all();
         }
+        commands::set_wallbang_available(emission_enabled[..3].iter().all(|enabled| *enabled));
         commands::set_double_tap_rockets_available(rocket_pair_enabled);
         commands::set_double_tap_available(
             continuous_emission_enabled && emission_enabled.iter().all(|enabled| *enabled),
@@ -330,6 +331,7 @@ pub fn uninstall() -> bool {
     if !INSTALLED.swap(false, Ordering::AcqRel) {
         return true;
     }
+    commands::set_wallbang_available(false);
     commands::set_double_tap_available(false);
     commands::set_double_tap_rockets_available(false);
     crate::game::hit_sound::stop();

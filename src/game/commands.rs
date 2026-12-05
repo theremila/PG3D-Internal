@@ -148,3 +148,12 @@ pub fn set_double_tap_rockets_available(available: bool) {
 pub fn double_tap_rockets_available() -> bool {
     DOUBLE_TAP_ROCKETS_AVAILABLE.load(std::sync::atomic::Ordering::Acquire)
 }
+
+static WALLBANG_AVAILABLE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+pub fn set_wallbang_available(available: bool) {
+    WALLBANG_AVAILABLE.store(available, std::sync::atomic::Ordering::Release);
+}
+pub fn wallbang_available() -> bool {
+    WALLBANG_AVAILABLE.load(std::sync::atomic::Ordering::Acquire)
+}

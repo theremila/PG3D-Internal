@@ -31,3 +31,13 @@ fn removed_two_shot_kill_is_ignored_on_load_and_not_saved() {
             .is_none()
     );
 }
+
+#[test]
+fn wallbang_is_opt_in_and_round_trips() {
+    let default: super::weapon::WeaponConfig = serde_json::from_str("{}").unwrap();
+    assert!(!default.wallbang);
+    let enabled: super::weapon::WeaponConfig =
+        serde_json::from_str(r#"{"wallbang":true}"#).unwrap();
+    assert!(enabled.any_active());
+    assert_eq!(serde_json::to_value(enabled).unwrap()["wallbang"], true);
+}

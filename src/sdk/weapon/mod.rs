@@ -4,6 +4,7 @@ use crate::il2cpp::{Il2CppApi, Image, Method};
 
 pub struct WeaponSdk {
     pub update_ptr: Option<*mut c_void>,
+    wallbang: Option<wallbang::WallbangBindings>,
     pub rocket_pair: Option<rocket_pair::RocketPairBindings>,
     pub continuous_emission_ptr: Option<*mut c_void>,
     pub emission_ptrs: [Option<*mut c_void>; double_tap::EMISSION_COUNT],
@@ -100,6 +101,8 @@ mod bindings;
 mod double_tap;
 mod fire;
 mod modifiers;
+mod wallbang;
+pub use wallbang::WallbangScope;
 mod rendering;
 pub mod rocket_pair;
 
@@ -139,6 +142,7 @@ impl WeaponSdk {
         let weapon_get_damage = api.method_from_name(cls, "东丂东丗丟丝丈与专", 3);
 
         let sdk = Self {
+            wallbang: wallbang::WallbangBindings::resolve(api, cls),
             continuous_emission_ptr: api
                 .class_from_name(game_image, "", "Player_move_c")
                 .and_then(|class| api.method_with_signature(class, "丂丙不丌丝丒不丞丒", &[]))

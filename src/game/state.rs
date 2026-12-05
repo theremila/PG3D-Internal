@@ -189,7 +189,13 @@ impl PlayerRegistry {
         let aim_profile = aim_resolved.profile;
         out.weapon_damage = if need_aim {
             active_weapon
-                .map(|w| sdk.weapon.damage_profile(api, w))
+                .map(|w| {
+                    let mut profile = sdk.weapon.damage_profile(api, w);
+                    if cfg.weapon.wallbang && crate::game::commands::wallbang_available() {
+                        sdk.weapon.wallbang_profile(w, &mut profile);
+                    }
+                    profile
+                })
                 .unwrap_or_default()
         } else {
             Default::default()

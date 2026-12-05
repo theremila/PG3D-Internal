@@ -150,6 +150,7 @@ mod raycasts;
 mod scope;
 mod targets;
 mod visuals;
+mod wallbang;
 mod weapons;
 mod world;
 

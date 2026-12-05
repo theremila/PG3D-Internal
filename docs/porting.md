@@ -187,3 +187,23 @@ Host tests establish bounded dispatch, nested suppression, cancellation, unwind
 cleanup, resource restoration and configuration compatibility. Runtime verification
 must check actual hit credit and projectile launches; these tests do not establish
 compatibility with every weapon or a newly added emission path.
+
+## Wallbang
+
+Weapon Wallbang temporarily enables `bulletBreakout` and `bulletSuperBreakout`
+and clears `railgunStopAtWall` during local bullet/railgun emission. Every changed
+flag is restored after the native call, including nested emissions and both
+Double Tap calls. A scoped GC handle protects the weapon until restoration.
+The ordinary/alternate/railgun emission hooks gate feature availability.
+
+The native railgun path in revision `c0ff64be…` reads `bulletSuperBreakout` at
+RVA `0x205E170` and `railgunStopAtWall` at `0x205E194` / `0x205E25A`.
+Aim uses the same SuperBreakout damage profile while the option is active and
+supported; its existing wall-hit limit and barrier checks remain in force.
+Auto-Wall in the Aim profile still controls whether it selects obstructed targets.
+
+Rockets, melee, flame, storm, shocker, orbital, dash and sector-AOE paths are not
+modified by these bullet flags. Projectile wall penetration needs its own
+collision/impact handling. Missing bindings disable this override. Host fixtures
+check restoration, unsupported paths, failed retention and damage assumptions;
+credited damage and native wall traversal still require a live-game check.

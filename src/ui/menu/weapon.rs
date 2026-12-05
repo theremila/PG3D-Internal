@@ -4,6 +4,7 @@ use hudhook::imgui::Ui;
 pub(super) fn render_weapon_tab(ui: &Ui, cfg: &mut Config) {
     ui.spacing();
     ui.checkbox("Double Tap", &mut cfg.weapon.double_tap);
+    ui.checkbox("Wallbang", &mut cfg.weapon.wallbang);
     ui.checkbox("No Spread", &mut cfg.weapon.no_spread);
     ui.checkbox("No Recoil", &mut cfg.weapon.no_recoil);
     ui.checkbox("X-Ray Scopes", &mut cfg.weapon.xray_scopes);

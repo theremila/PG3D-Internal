@@ -229,5 +229,82 @@
     "dump": "Assembly-CSharp/WeaponManager.cs",
     "member": "且且与不丐丑丑丂丟",
     "declaration": "internal static WeaponManager 且且与不丐丑丑丂丟; //Field offset: 0x2C8"
+  },
+  {
+    "role": "wallbang_bulletBreakout",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "bulletBreakout",
+    "declaration": "public bool bulletBreakout; //Field offset: 0x1D4"
+  },
+  {
+    "role": "wallbang_bulletSuperBreakout",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "bulletSuperBreakout",
+    "declaration": "public bool bulletSuperBreakout; //Field offset: 0x1D7"
+  },
+  {
+    "role": "wallbang_railgunStopAtWall",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "railgunStopAtWall",
+    "declaration": "public bool railgunStopAtWall; //Field offset: 0x200"
+  },
+  {
+    "role": "wallbang_bazooka",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "bazooka",
+    "declaration": "public bool bazooka; //Field offset: 0x148"
+  },
+  {
+    "role": "wallbang_isMelee",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "isMelee",
+    "declaration": "public bool isMelee; //Field offset: 0x199"
+  },
+  {
+    "role": "wallbang_flamethrower",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "flamethrower",
+    "declaration": "public bool flamethrower; //Field offset: 0x414"
+  },
+  {
+    "role": "wallbang_snowStorm",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "snowStorm",
+    "declaration": "public bool snowStorm; //Field offset: 0x39C"
+  },
+  {
+    "role": "wallbang_shocker",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "shocker",
+    "declaration": "public bool shocker; //Field offset: 0x58C"
+  },
+  {
+    "role": "wallbang_isChargeOrbital",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "isChargeOrbital",
+    "declaration": "public bool isChargeOrbital; //Field offset: 0x20C"
+  },
+  {
+    "role": "wallbang_isDash",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "isDash",
+    "declaration": "public bool isDash; //Field offset: 0x348"
+  },
+  {
+    "role": "wallbang_isSectorsAOE",
+    "source": "src/sdk/weapon/wallbang.rs",
+    "dump": "Assembly-CSharp/WeaponSounds.cs",
+    "member": "isSectorsAOE",
+    "declaration": "public bool isSectorsAOE; //Field offset: 0x4A4"
   }
 ]
