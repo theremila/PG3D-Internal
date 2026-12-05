@@ -88,6 +88,51 @@ pub fn ensure_installed() {
         if rocket_pair_addr != 0 {
             hook_addrs.push(rocket_pair_addr);
         }
+        let (wallbang_effect_addr, wallbang_effect_original) =
+            try_hook::<wallbang_effect::FnEffectQuery>(
+                sdk.weapon.wallbang_effect.as_ref().map(|b| b.query_ptr),
+                wallbang_effect::query as *const () as *mut c_void,
+            );
+        if wallbang_effect_addr != 0 {
+            hook_addrs.push(wallbang_effect_addr);
+        }
+        let (wallbang_obstruction_addr, wallbang_obstruction_original) =
+            try_hook::<crate::sdk::weapon::FnWallbangObstruction>(
+                sdk.weapon
+                    .wallbang_obstruction
+                    .as_ref()
+                    .map(|b| b.query_ptr),
+                wallbang_obstruction::query as *const () as *mut c_void,
+            );
+        if wallbang_obstruction_addr != 0 {
+            hook_addrs.push(wallbang_obstruction_addr);
+        }
+        let wallbang_ballistic_fixed_update_original = optional_hook!(
+            wallbang_ballistic::FnBallisticFixedUpdate,
+            sdk.weapon
+                .wallbang_ballistic
+                .as_ref()
+                .map(|b| b.fixed_update_ptr),
+            wallbang_ballistic::fixed_update
+        );
+        let wallbang_ballistic_start_bullet_original = optional_hook!(
+            wallbang_ballistic::FnBallisticStartBullet,
+            sdk.weapon
+                .wallbang_ballistic
+                .as_ref()
+                .map(|b| b.start_bullet_ptr),
+            wallbang_ballistic::start_bullet
+        );
+        let rocket_wallbang_callback_originals = std::array::from_fn(|index| {
+            optional_hook!(
+                crate::sdk::weapon::wallbang_projectile::FnRocketWallbangCallback,
+                sdk.weapon
+                    .rocket_wallbang
+                    .as_ref()
+                    .and_then(|b| b.callback_ptrs[index]),
+                wallbang_projectile::DETOURS[index]
+            )
+        });
         let mut emission_addrs = [0; EMISSION_COUNT];
         let emission_originals = std::array::from_fn(|index| {
             let (addr, original) = try_hook::<FnEmission>(
@@ -216,6 +261,22 @@ pub fn ensure_installed() {
             )
         });
         let input = input_block::InputHooks::create(sdk.unity.input_hooks);
+        let wallbang_dependencies = [
+            Some(wallbang_effect_addr),
+            Some(wallbang_obstruction_addr),
+            sdk.weapon
+                .wallbang_ballistic
+                .as_ref()
+                .map(|b| b.fixed_update_ptr as usize),
+            sdk.weapon
+                .wallbang_ballistic
+                .as_ref()
+                .map(|b| b.start_bullet_ptr as usize),
+            sdk.unity.raycast_ptr.map(|p| p as usize),
+            sdk.unity.raycast_all_ptr.map(|p| p as usize),
+            sdk.unity.raycast_non_alloc_ptr.map(|p| p as usize),
+        ];
+        let wallbang_physics_resolved = sdk.unity.wallbang_physics.is_some();
         let _ = HOOKS.set(HookState {
             runtime,
             world_originals,
@@ -225,7 +286,12 @@ pub fn ensure_installed() {
             player_fixed_update_orig,
             shoot_rocket_orig,
             emission_originals,
+            wallbang_effect_original,
+            wallbang_ballistic_fixed_update_original,
+            wallbang_ballistic_start_bullet_original,
+            wallbang_obstruction_original,
             rocket_pair_original,
+            rocket_wallbang_callback_originals,
             continuous_emission_original,
             synch_serialize_orig,
             weapon_update_orig,
@@ -270,13 +336,25 @@ pub fn ensure_installed() {
             input,
         });
 
+        let mut failed_hook_addrs = Vec::new();
         let mut network_enabled = false;
+        let mut wallbang_effect_enabled = false;
+        let mut wallbang_obstruction_enabled = false;
         let mut emission_enabled = [false; EMISSION_COUNT];
         let mut rocket_pair_enabled = false;
         let mut continuous_emission_enabled = false;
         if let Some(h) = HOOKS.get() {
             for &addr in &h.hook_addrs {
                 let ok = MH_EnableHook(addr as *mut c_void).ok().is_ok();
+                if !ok {
+                    failed_hook_addrs.push(addr);
+                }
+                if addr == wallbang_effect_addr && addr != 0 {
+                    wallbang_effect_enabled = ok;
+                }
+                if addr == wallbang_obstruction_addr && addr != 0 {
+                    wallbang_obstruction_enabled = ok;
+                }
                 if addr == rocket_pair_addr && addr != 0 {
                     rocket_pair_enabled = ok;
                 }
@@ -294,14 +372,26 @@ pub fn ensure_installed() {
             }
             h.input.enable_all();
         }
-        commands::set_wallbang_available(emission_enabled[..3].iter().all(|enabled| *enabled));
+        commands::set_wallbang_available(
+            wallbang_physics_resolved
+                && wallbang_dependencies.iter().all(|address| {
+                    address.is_some_and(|address| {
+                        address != 0
+                            && HOOKS.get().is_some_and(|h| h.hook_addrs.contains(&address))
+                            && !failed_hook_addrs.contains(&address)
+                    })
+                })
+                && wallbang_effect_enabled
+                && wallbang_obstruction_enabled
+                && emission_enabled.iter().all(|enabled| *enabled),
+        );
         commands::set_double_tap_rockets_available(rocket_pair_enabled);
         commands::set_double_tap_available(
             continuous_emission_enabled && emission_enabled.iter().all(|enabled| *enabled),
         );
         crate::core::diagnostics::record_event(|| {
             format!(
-                "[hooks] double_tap emissions={emission_enabled:?} rockets={rocket_pair_enabled}"
+                "[hooks] double_tap emissions={emission_enabled:?} rockets={rocket_pair_enabled}; wallbang effect={wallbang_effect_enabled} obstruction={wallbang_obstruction_enabled}"
             )
         });
         crate::game::anti_aim::set_network_available(network_enabled);

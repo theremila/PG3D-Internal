@@ -19,7 +19,7 @@
 
 - **Aim**: Legit and Ragebot modes, Silent Aim, Auto Fire, Auto Scope, projectile prediction, hitbox selection, visibility and team checks, Auto-Wall, minimum damage and lethal-hit follow-up targeting for Double Tap. Global settings with per-weapon-category overrides.
 - **Anti-Aim**: Pitch and yaw presets with configurable spin speed.
-- **Weapon**: Double Tap (paired native attack emissions), Wallbang for bullets and railguns, No Spread, No Recoil, X-Ray Scopes, Better Scope, Instant Charge, Infinite Ammo, Criticals, Anti-Barrier and hit debuffs.
+- **Weapon**: Double Tap (paired native attack emissions), Wallbang with full wall damage for attack rays, No Spread, No Recoil, X-Ray Scopes, Better Scope, Instant Charge, Infinite Ammo, Criticals, Anti-Barrier and hit debuffs.
 - **Player**: Air Strafe, Double Jump, Infinite Jump, Speed Boost, Anti-Headshot and status immunities.
 - **Visuals**: FOV adjustment and third-person camera with configurable distance.
 - **ESP**: Players, teammates, pets, turrets, raid towers, campaign/raid mobs and pickups. Each category has independent colors, boxes, names, health bars where available, distances, tracers and range limits.

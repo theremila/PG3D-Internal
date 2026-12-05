@@ -26,7 +26,11 @@ def check_symbols(sdk, dump):
     for path in dump.rglob('*.cs'):
         source = path.read_text(errors='replace')
         for name in tuple(remaining):
-            if re.search(r'(?<!\w)' + re.escape(name) + r'(?!\w)', source):
+            namespace, separator, leaf = name.rpartition('.')
+            symbol = leaf if separator else name
+            namespace_matches = not separator or re.search(
+                r'namespace\s+' + re.escape(namespace) + r'\s*[;{]', source)
+            if namespace_matches and re.search(r'(?<!\w)' + re.escape(symbol) + r'(?!\w)', source):
                 remaining.remove(name)
         if not remaining:
             break

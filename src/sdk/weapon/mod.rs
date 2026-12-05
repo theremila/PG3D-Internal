@@ -5,6 +5,10 @@ use crate::il2cpp::{Il2CppApi, Image, Method};
 pub struct WeaponSdk {
     pub update_ptr: Option<*mut c_void>,
     wallbang: Option<wallbang::WallbangBindings>,
+    pub wallbang_ballistic: Option<wallbang_ballistic::WallbangBallisticBindings>,
+    pub wallbang_effect: Option<wallbang_effect::WallbangEffectBindings>,
+    pub wallbang_obstruction: Option<wallbang_obstruction::WallbangObstructionBindings>,
+    pub rocket_wallbang: Option<wallbang_projectile::RocketWallbangBindings>,
     pub rocket_pair: Option<rocket_pair::RocketPairBindings>,
     pub continuous_emission_ptr: Option<*mut c_void>,
     pub emission_ptrs: [Option<*mut c_void>; double_tap::EMISSION_COUNT],
@@ -102,7 +106,12 @@ mod double_tap;
 mod fire;
 mod modifiers;
 mod wallbang;
+pub mod wallbang_ballistic;
+pub mod wallbang_effect;
+pub mod wallbang_obstruction;
+pub mod wallbang_projectile;
 pub use wallbang::WallbangScope;
+pub use wallbang_obstruction::FnWallbangObstruction;
 mod rendering;
 pub mod rocket_pair;
 
@@ -143,10 +152,18 @@ impl WeaponSdk {
 
         let sdk = Self {
             wallbang: wallbang::WallbangBindings::resolve(api, cls),
+            wallbang_ballistic: wallbang_ballistic::WallbangBallisticBindings::resolve(
+                api, game_image,
+            ),
+            wallbang_effect: wallbang_effect::WallbangEffectBindings::resolve(api, game_image),
+            wallbang_obstruction: wallbang_obstruction::WallbangObstructionBindings::resolve(
+                api, game_image,
+            ),
             continuous_emission_ptr: api
                 .class_from_name(game_image, "", "Player_move_c")
                 .and_then(|class| api.method_with_signature(class, "丂丙不丌丝丒不丞丒", &[]))
                 .and_then(|method| api.method_pointer(method)),
+            rocket_wallbang: wallbang_projectile::RocketWallbangBindings::resolve(api, game_image),
             rocket_pair: rocket_pair::RocketPairBindings::resolve(api, game_image),
             emission_ptrs: double_tap::resolve_emissions(api, game_image),
             update_ptr,

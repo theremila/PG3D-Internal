@@ -4,8 +4,8 @@ use crate::il2cpp::{Class, GcHandle, Il2CppApi, Object};
 use crate::memory;
 
 pub(super) struct WallbangBindings {
-    flags: [usize; 3],
-    unsupported: [usize; 8],
+    flags: [usize; 5],
+    unsupported: [usize; 1],
 }
 impl WallbangBindings {
     pub(super) fn resolve(api: &Il2CppApi, class: Class) -> Option<Self> {
@@ -15,17 +15,10 @@ impl WallbangBindings {
                 off("bulletBreakout")?,
                 off("bulletSuperBreakout")?,
                 off("railgunStopAtWall")?,
+                off("snowStormPenetratesWalls")?,
+                off("isSlasherCheckToWall")?,
             ],
-            unsupported: [
-                off("bazooka")?,
-                off("isMelee")?,
-                off("flamethrower")?,
-                off("snowStorm")?,
-                off("shocker")?,
-                off("isChargeOrbital")?,
-                off("isDash")?,
-                off("isSectorsAOE")?,
-            ],
+            unsupported: [off("bazooka")?],
         })
     }
     fn supports(&self, weapon: Object) -> bool {
@@ -41,7 +34,7 @@ pub struct WallbangScope<'a> {
     api: &'a Il2CppApi,
     handle: GcHandle,
     bindings: &'a WallbangBindings,
-    previous: [u8; 3],
+    previous: [u8; 5],
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 impl Drop for WallbangScope<'_> {
@@ -68,7 +61,7 @@ impl WeaponSdk {
         let previous = bindings
             .flags
             .map(|offset| unsafe { memory::read::<u8>(weapon as usize + offset) });
-        for (offset, value) in bindings.flags.iter().zip([1_u8, 1, 0]) {
+        for (offset, value) in bindings.flags.iter().zip([1_u8, 1, 0, 1, 0]) {
             unsafe { memory::write(weapon as usize + offset, value) };
         }
         Some(WallbangScope {
@@ -85,7 +78,7 @@ impl WeaponSdk {
             .as_ref()
             .is_some_and(|bindings| bindings.supports(weapon))
         {
-            profile.penetration = WallPenetration::SuperBreakout;
+            profile.penetration = WallPenetration::Full;
         }
     }
 }

@@ -16,6 +16,7 @@ pub struct UnitySdk {
     screen_get_height: Method,
     text_mesh_get_text: Option<Method>,
     shot_trace: Option<shot_trace::ShotTraceSdk>,
+    pub wallbang_physics: Option<wallbang::WallbangPhysics>,
     collider_get_bounds: Option<Method>,
     character_is_grounded: Option<Method>,
     pub character_move_ptr: Option<*mut c_void>,
@@ -84,6 +85,7 @@ mod physics;
 mod rendering;
 mod scene;
 mod shot_trace;
+pub mod wallbang;
 
 pub use shot_trace::{ShotQuery, TraceOptions};
 
@@ -143,6 +145,8 @@ impl UnitySdk {
             text_mesh_get_text: method(class(text_img, "UnityEngine", "TextMesh"), "get_text", 0),
             shot_trace: physics_img
                 .and_then(|img| shot_trace::ShotTraceSdk::resolve(api, img, core_image)),
+            wallbang_physics: physics_img
+                .and_then(|img| wallbang::WallbangPhysics::resolve(api, img, core_image)),
             collider_get_bounds: method(collider_cls, "get_bounds", 0),
             character_is_grounded: method(character_cls, "get_isGrounded", 0),
             character_move_ptr: method_ptr(character_cls, "Move", 1),

@@ -190,20 +190,24 @@ compatibility with every weapon or a newly added emission path.
 
 ## Wallbang
 
-Weapon Wallbang temporarily enables `bulletBreakout` and `bulletSuperBreakout`
-and clears `railgunStopAtWall` during local bullet/railgun emission. Every changed
-flag is restored after the native call, including nested emissions and both
-Double Tap calls. A scoped GC handle protects the weapon until restoration.
-The ordinary/alternate/railgun emission hooks gate feature availability.
+Local attack emissions temporarily enable bullet penetration, disable railgun and
+slasher wall stops, and enable storm penetration. GC-retained scopes restore every
+modified flag, including nested and Double Tap calls.
 
-The native railgun path in revision `c0ff64be…` reads `bulletSuperBreakout` at
-RVA `0x205E170` and `railgunStopAtWall` at `0x205E194` / `0x205E25A`.
-Aim uses the same SuperBreakout damage profile while the option is active and
-supported; its existing wall-hit limit and barrier checks remain in force.
-Auto-Wall in the Aim profile still controls whether it selects obstructed targets.
+The native effect query `丙一丒丄丂丈与东不.丑丛七与不丒丙丝丗`
+(RVA `0x9F8F40`, effect `BreakOutAllWeapons = 33`) bypasses environment damage
+attenuation in the shared hit processor (`0x2067B00`). The detour validates both
+owner references and local ownership. Damageable piercing reduction is unchanged.
+`Player_move_c.IsTargetBehindThickWall` is bypassed only for the local player.
 
-Rockets, melee, flame, storm, shocker, orbital, dash and sector-AOE paths are not
-modified by these bullet flags. Projectile wall penetration needs its own
-collision/impact handling. Missing bindings disable this override. Host fixtures
-check restoration, unsupported paths, failed retention and damage assumptions;
-credited damage and native wall traversal still require a live-game check.
+Scoped physics filtering covers native attack rays and delayed BallisticBullet
+callbacks. It preserves targets, breakables and shields, checks the Unity 6000
+wrapper layouts and bounds, and excludes internal Aim/camera queries. Missing
+bindings or failed classification preserve native hits. Aim uses full wall damage
+for supported non-rocket paths, retaining barrier checks and the trace safety cap.
+
+Rocket callbacks temporarily enable native `RocketSettings.throughWalls`, restoring
+the exact retained settings component even after pool reset. This changes native
+impact handling; universal physical traversal of solid-body rockets is **not yet
+verified**, so Aim does not assume rocket penetration. No collider or Rigidbody
+collision settings are changed. Live traversal and credited damage need a game test.

@@ -9,6 +9,7 @@ pub enum WallPenetration {
     None,
     Breakout,
     SuperBreakout,
+    Full,
 }
 
 impl WallPenetration {
@@ -17,6 +18,7 @@ impl WallPenetration {
             Self::None => "No WallBreak",
             Self::Breakout => "WallBreak (50%/wall)",
             Self::SuperBreakout => "Super WallBreak (90%/wall)",
+            Self::Full => "Wallbang (full damage)",
         }
     }
 }
@@ -78,6 +80,7 @@ impl WeaponDamageProfile {
             1.0
         } else {
             match self.penetration {
+                WallPenetration::Full => 1.0,
                 WallPenetration::None => 0.0,
                 WallPenetration::Breakout => 0.5_f32.powi(path.walls as i32),
                 WallPenetration::SuperBreakout => 0.9_f32.powi((path.walls - 1) as i32),

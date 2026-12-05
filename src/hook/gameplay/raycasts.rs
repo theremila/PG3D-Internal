@@ -34,7 +34,20 @@ pub(super) unsafe extern "C" fn detour_raycast(
         .then(|| maybe_redirect_ray(ray, max_dist))
         .flatten();
     let active_ray = redirected.as_ref().map_or(ray, |r| r as *const Ray);
-    unsafe { orig(scene, active_ray, max_dist, hit, mask, trigger, method_info) }
+    let h = HOOKS.get().unwrap();
+    unsafe {
+        wallbang_queries::single(
+            h,
+            orig,
+            scene,
+            active_ray,
+            max_dist,
+            hit,
+            mask,
+            trigger,
+            method_info,
+        )
+    }
 }
 
 pub(super) unsafe extern "C" fn detour_raycast_all(
@@ -56,6 +69,7 @@ pub(super) unsafe extern "C" fn detour_raycast_all(
         .flatten();
     let active_ray = redirected.as_ref().map_or(ray, |r| r as *const Ray);
     unsafe { orig(scene, active_ray, max_dist, mask, trigger, ret, method_info) };
+    unsafe { wallbang_queries::allpost(HOOKS.get().unwrap(), ret) };
 }
 
 pub(super) unsafe extern "C" fn detour_raycast_non_alloc(
@@ -76,7 +90,7 @@ pub(super) unsafe extern "C" fn detour_raycast_non_alloc(
         .then(|| maybe_redirect_ray(ray, max_dist))
         .flatten();
     let active_ray = redirected.as_ref().map_or(ray, |r| r as *const Ray);
-    unsafe {
+    let count = unsafe {
         orig(
             scene,
             active_ray,
@@ -86,5 +100,6 @@ pub(super) unsafe extern "C" fn detour_raycast_non_alloc(
             trigger,
             method_info,
         )
-    }
+    };
+    unsafe { wallbang_queries::nonallocpost(HOOKS.get().unwrap(), hits, count) }
 }

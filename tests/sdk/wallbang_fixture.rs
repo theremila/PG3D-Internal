@@ -21,14 +21,9 @@ mod il2cpp {
                 "bulletBreakout",
                 "bulletSuperBreakout",
                 "railgunStopAtWall",
+                "snowStormPenetratesWalls",
+                "isSlasherCheckToWall",
                 "bazooka",
-                "isMelee",
-                "flamethrower",
-                "snowStorm",
-                "shocker",
-                "isChargeOrbital",
-                "isDash",
-                "isSectorsAOE",
             ]
             .iter()
             .position(|field| *field == name)
@@ -71,7 +66,7 @@ fn sdk(api: &il2cpp::Il2CppApi) -> WeaponSdk {
         wallbang: wallbang::WallbangBindings::resolve(api, 1),
     }
 }
-fn object(weapon: &mut [u8; 11]) -> il2cpp::Object {
+fn object(weapon: &mut [u8; 6]) -> il2cpp::Object {
     weapon.as_mut_ptr().cast()
 }
 
@@ -80,16 +75,18 @@ fn scoped_penetration_restores_native_flags_and_nested_calls() {
     let api = il2cpp::Il2CppApi::default();
     let sdk = sdk(&api);
     for native in [[0, 0, 1], [1, 0, 0], [1, 1, 0]] {
-        let mut weapon = [0; 11];
+        let mut weapon = [0; 6];
         weapon[..3].copy_from_slice(&native);
+        weapon[4] = 1;
+        let before = weapon;
         let ptr = object(&mut weapon);
         let outer = sdk.begin_wallbang(&api, ptr).unwrap();
-        assert_eq!(&weapon[..3], &[1, 1, 0]);
+        assert_eq!(&weapon[..5], &[1, 1, 0, 1, 0]);
         let inner = sdk.begin_wallbang(&api, ptr).unwrap();
         drop(inner);
-        assert_eq!(&weapon[..3], &[1, 1, 0]);
+        assert_eq!(&weapon[..5], &[1, 1, 0, 1, 0]);
         drop(outer);
-        assert_eq!(&weapon[..3], &native);
+        assert_eq!(weapon, before);
         assert_eq!(api.retained.get(), 0);
     }
 }
@@ -97,8 +94,8 @@ fn scoped_penetration_restores_native_flags_and_nested_calls() {
 fn unsupported_weapons_and_missing_bindings_never_mutate_flags_or_prediction() {
     let api = il2cpp::Il2CppApi::default();
     let bindings = sdk(&api);
-    for kind in 3..11 {
-        let mut weapon = [0; 11];
+    for kind in 5..6 {
+        let mut weapon = [0; 6];
         weapon[2] = 1;
         weapon[kind] = 1;
         let before = weapon;
@@ -126,24 +123,24 @@ fn retain_failure_keeps_native_settings() {
         ..Default::default()
     };
     let sdk = sdk(&api);
-    let mut weapon = [0; 11];
+    let mut weapon = [0; 6];
     weapon[2] = 1;
     assert!(sdk.begin_wallbang(&api, object(&mut weapon)).is_none());
     assert_eq!(&weapon[..3], &[0, 0, 1]);
     assert_eq!(api.retained.get(), 0);
 }
 #[test]
-fn aim_estimate_matches_super_breakout_without_ignoring_barriers_or_trace_cap() {
+fn aim_estimate_preserves_full_damage_without_ignoring_barriers_or_trace_cap() {
     use core::damage::{MAX_WALL_HITS, ShotPath, WallPenetration, WeaponDamageProfile};
     let api = il2cpp::Il2CppApi::default();
     let sdk = sdk(&api);
-    let mut weapon = [0; 11];
+    let mut weapon = [0; 6];
     let mut profile = WeaponDamageProfile {
         base_damage: 100.0,
         ..Default::default()
     };
     sdk.wallbang_profile(object(&mut weapon), &mut profile);
-    assert_eq!(profile.penetration, WallPenetration::SuperBreakout);
+    assert_eq!(profile.penetration, WallPenetration::Full);
     assert_eq!(
         profile.estimate(
             false,
@@ -162,7 +159,7 @@ fn aim_estimate_matches_super_breakout_without_ignoring_barriers_or_trace_cap() 
                 ..Default::default()
             })
         ),
-        Some(90.0)
+        Some(100.0)
     );
     assert_eq!(
         profile.estimate(

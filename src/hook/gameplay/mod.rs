@@ -72,9 +72,15 @@ struct HookState {
     player_update_orig: FnPlayerUpdate,
     player_fixed_update_orig: Option<FnPlayerUpdate>,
     shoot_rocket_orig: Option<FnShootRocket>,
+    rocket_wallbang_callback_originals:
+        [Option<crate::sdk::weapon::wallbang_projectile::FnRocketWallbangCallback>; 4],
     rocket_pair_original: Option<FnMoveNext>,
     continuous_emission_original: Option<FnPlayerUpdate>,
     emission_originals: [Option<FnEmission>; EMISSION_COUNT],
+    wallbang_ballistic_fixed_update_original: Option<wallbang_ballistic::FnBallisticFixedUpdate>,
+    wallbang_ballistic_start_bullet_original: Option<wallbang_ballistic::FnBallisticStartBullet>,
+    wallbang_effect_original: Option<wallbang_effect::FnEffectQuery>,
+    wallbang_obstruction_original: Option<crate::sdk::weapon::FnWallbangObstruction>,
     synch_serialize_orig: Option<FnSynchSerialize>,
     weapon_update_orig: Option<FnWeaponUpdate>,
     rocket_update_orig: Option<FnRocketUpdate>,
@@ -151,6 +157,11 @@ mod scope;
 mod targets;
 mod visuals;
 mod wallbang;
+mod wallbang_ballistic;
+mod wallbang_effect;
+mod wallbang_obstruction;
+mod wallbang_projectile;
+mod wallbang_queries;
 mod weapons;
 mod world;
 

@@ -57,9 +57,10 @@ unsafe fn emit(index: usize, player: Object, weapon: Object, method: *const c_vo
                 reapply_weapon_mods(h, weapon);
             }
             let saved_cam = if enabled { begin_silent_cam(h) } else { None };
-            let penetration = (index < 3)
-                .then(|| wallbang::begin(h, player, weapon))
-                .flatten();
+            let _attack = crate::core::wallbang::AttackScope::enter(wallbang::attack_enabled(
+                h, player, weapon,
+            ));
+            let penetration = wallbang::begin(h, player, weapon);
             unsafe { original(player, weapon, method) };
             drop(penetration);
             end_silent_cam(h, saved_cam);
@@ -130,7 +131,12 @@ pub(super) unsafe extern "C" fn continuous(player: Object, method: *const c_void
                 reapply_weapon_mods(h, weapon);
             }
             let saved_cam = if enabled { begin_silent_cam(h) } else { None };
+            let _attack = crate::core::wallbang::AttackScope::enter(
+                weapon.is_some_and(|weapon| wallbang::attack_enabled(h, player, weapon)),
+            );
+            let penetration = weapon.and_then(|weapon| wallbang::begin(h, player, weapon));
             unsafe { original(player, method) };
+            drop(penetration);
             end_silent_cam(h, saved_cam);
         },
     );

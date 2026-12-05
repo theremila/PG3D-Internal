@@ -233,3 +233,43 @@ fn iterative_path_trace_counts_every_wall_and_blocks_at_ten_hits() {
     assert_eq!(capped_path.walls, MAX_WALL_HITS);
     assert!(capped_path.blocked);
 }
+
+#[test]
+fn full_penetration_preserves_damage_but_not_barrier_or_trace_failures() {
+    let profile = weapon(WallPenetration::Full);
+    for walls in 0..MAX_WALL_HITS {
+        let path = ShotPath {
+            walls,
+            ..Default::default()
+        };
+        assert_eq!(profile.estimate(false, Some(path)), Some(100.0));
+        assert_eq!(profile.estimate(true, Some(path)), Some(140.0));
+        for blocked in [
+            ShotPath {
+                barriers: 1,
+                ..path
+            },
+            ShotPath {
+                charge_shields: 1,
+                ..path
+            },
+            ShotPath {
+                blocked: true,
+                ..path
+            },
+        ] {
+            assert_eq!(profile.estimate(false, Some(blocked)), Some(0.0));
+        }
+    }
+    assert_eq!(profile.estimate(false, None), None);
+    assert_eq!(
+        profile.estimate(
+            false,
+            Some(ShotPath {
+                walls: MAX_WALL_HITS,
+                ..Default::default()
+            })
+        ),
+        Some(0.0)
+    );
+}

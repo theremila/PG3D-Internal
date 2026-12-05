@@ -65,6 +65,7 @@ pub(super) unsafe extern "C" fn detour_rocket_update(this: Object, method_info: 
             .record_rocket_ballistics(num, speed, gravity);
     }
 
+    let _wallbang = wallbang_projectile::begin(h, this);
     if let Some(orig) = h.rocket_update_orig {
         unsafe { orig(this, method_info) };
     }
@@ -89,6 +90,7 @@ pub(super) unsafe extern "C" fn detour_rocket_fixed_update(
         }
     }
 
+    let _wallbang = wallbang_projectile::begin(h, this);
     if let Some(orig) = h.rocket_fixed_update_orig {
         unsafe { orig(this, method_info) };
     }
